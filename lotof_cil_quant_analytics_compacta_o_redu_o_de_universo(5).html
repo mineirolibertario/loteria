@@ -1,0 +1,2567 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lotofácil Quant Analytics — Compactação & Redução de Universo</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons via CDN -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          colors: {
+            terminal: {
+              bg: '#06080f',
+              card: '#0d1322',
+              border: '#1e293b'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #06080f;
+      color: #e5e7eb;
+      overflow-x: hidden;
+    }
+
+    /* Scrollbar customizada para painéis longos e matrizes */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080c16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+
+    .matrix-scroll-wrapper {
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 540px;
+      position: relative;
+    }
+
+    .sticky-col-1 {
+      position: sticky;
+      left: 0;
+      z-index: 20;
+      background-color: #0d1322;
+    }
+    .sticky-col-2 {
+      position: sticky;
+      left: 92px;
+      z-index: 20;
+      background-color: #0d1322;
+    }
+    .sticky-col-3 {
+      position: sticky;
+      left: 172px;
+      z-index: 20;
+      background-color: #0d1322;
+      box-shadow: 2px 0 6px rgba(0, 0, 0, 0.45);
+    }
+
+    thead th.sticky-col-1,
+    thead th.sticky-col-2,
+    thead th.sticky-col-3 {
+      z-index: 30;
+      background-color: #090e1a;
+    }
+
+    tfoot td.sticky-col-1,
+    tfoot td.sticky-col-2,
+    tfoot td.sticky-col-3 {
+      z-index: 25;
+      background-color: #090e1a;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Toast / Caixa de Notificação (sem alert) -->
+  <div id="toast-box" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-gray-900 border border-emerald-500/40 text-gray-100 px-4 py-3 rounded-xl shadow-2xl font-mono text-xs flex items-center gap-2.5">
+    <span id="toast-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+    <span id="toast-msg">Pronto.</span>
+  </div>
+
+  <!-- Header & Navegação em Abas -->
+  <header class="bg-[#090d18]/95 backdrop-blur border-b border-terminal-border sticky top-0 z-40">
+    <div class="max-w-7xl 2xl:max-w-[1840px] w-full mx-auto px-4 sm:px-6 2xl:px-10 pt-4 pb-2 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 font-mono font-extrabold text-sm">
+          LFQ
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-white tracking-tight">
+            Lotofácil Quant Analytics
+          </h1>
+          <p class="text-xs text-gray-400 font-mono">
+            Compactação · Redução de Universo · Dezena Inicial & Final
+          </p>
+        </div>
+      </div>
+
+      <!-- Resumo rápido do filtro ativo -->
+      <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+        <span id="header-dataset-badge" class="px-2.5 py-1 rounded-lg bg-gray-900 border border-gray-800 text-gray-300">
+          0 sorteios
+        </span>
+        <span id="header-filter-badge" class="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
+          Filtro: Todos
+        </span>
+        <button onclick="downloadSelfSingleFile()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+          Baixar .HTML
+        </button>
+      </div>
+    </div>
+
+    <!-- Barra de Abas -->
+    <div class="max-w-7xl 2xl:max-w-[1840px] w-full mx-auto px-4 sm:px-6 2xl:px-10 flex items-center gap-1 overflow-x-auto text-xs sm:text-sm font-medium">
+      <button onclick="switchTab('dados')" id="tab-btn-dados" class="flex items-center gap-2 px-4 py-3 text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap transition-colors">
+        <i data-lucide="file-text" class="w-4 h-4"></i>
+        <span>1. Dados (lotofacil.txt)</span>
+      </button>
+      <button onclick="switchTab('estatistica')" id="tab-btn-estatistica" class="flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors">
+        <i data-lucide="bar-chart-2" class="w-4 h-4"></i>
+        <span>2. Estatística & ROI</span>
+      </button>
+      <button onclick="switchTab('compactacao')" id="tab-btn-compactacao" class="flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors">
+        <i data-lucide="layers" class="w-4 h-4"></i>
+        <span>3. Ranges & Compactação</span>
+      </button>
+      <button onclick="switchTab('conferencia')" id="tab-btn-conferencia" class="flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors">
+        <i data-lucide="table" class="w-4 h-4"></i>
+        <span>4. Conferência Jogos × Sorteios</span>
+      </button>
+      <button onclick="switchTab('blocos')" id="tab-btn-blocos" class="flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors">
+        <i data-lucide="grid" class="w-4 h-4"></i>
+        <span>5. Blocos (Fixar / Excluir)</span>
+      </button>
+      <button onclick="switchTab('triplo')" id="tab-btn-triplo" class="flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors">
+        <i data-lucide="columns-3" class="w-4 h-4"></i>
+        <span>6. Triplo (Sorteios · Palpites · Apuração)</span>
+        <span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-mono bg-amber-500/15 text-amber-300 border border-amber-500/30">FHD</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl 2xl:max-w-[1840px] w-full mx-auto px-4 sm:px-6 2xl:px-10 py-6 space-y-6">
+
+    <!-- =================================================================== -->
+    <!-- ABA 1: ENTRADA DE DADOS (lotofacil.txt)                             -->
+    <!-- =================================================================== -->
+    <section id="tab-dados" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Upload & Colagem -->
+        <div class="lg:col-span-7 bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-800 pb-3">
+            <div>
+              <h2 class="text-base font-semibold text-white flex items-center gap-2">
+                <i data-lucide="upload-cloud" class="w-4 h-4 text-emerald-400"></i>
+                Carregar Base de Resultados (lotofacil.txt)
+              </h2>
+              <p class="text-xs text-gray-400">
+                Aceita o formato padrão tabulado (Concurso, Data, 15 dezenas...) ou apenas linhas com 15 dezenas.
+              </p>
+            </div>
+            <label class="cursor-pointer px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-mono text-emerald-400 border border-gray-700 transition">
+              <span>Selecionar .TXT / .CSV</span>
+              <input id="file-input" type="file" accept=".txt,.csv,.log" onchange="handleFileUpload(event)" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Dropzone -->
+          <div id="drop-zone"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleDrop(event)"
+            class="border-2 border-dashed border-gray-700 hover:border-emerald-500/60 rounded-xl p-4 text-center text-xs text-gray-400 transition">
+            Arraste e solte seu <span class="font-mono text-emerald-400">lotofacil.txt</span> aqui ou edite diretamente na caixa abaixo.
+          </div>
+
+          <textarea id="raw-data-input" rows="10" spellcheck="false"
+            class="w-full rounded-xl bg-[#080b12] border border-gray-800 focus:border-emerald-500 p-3 text-xs font-mono text-gray-200 outline-none"></textarea>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="parseAndLoadData(true)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-mono font-semibold transition">
+                Processar Base
+              </button>
+              <button onclick="restoreSampleData()" class="px-3 py-2 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-mono border border-gray-700 transition">
+                Restaurar 114 Concursos (3717–3830)
+              </button>
+              <button onclick="clearDataInput()" class="px-3 py-2 rounded-xl bg-gray-900 hover:bg-gray-800 text-rose-400 text-xs font-mono border border-gray-800 transition">
+                Limpar
+              </button>
+            </div>
+            <span id="parse-status-msg" class="text-xs font-mono text-emerald-400">Aguardando...</span>
+          </div>
+        </div>
+
+        <!-- Filtro Global de Dezena Inicial e Dezena Final -->
+        <div class="lg:col-span-5 bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+          <div class="border-b border-gray-800 pb-3">
+            <h2 class="text-base font-semibold text-white flex items-center gap-2">
+              <i data-lucide="filter" class="w-4 h-4 text-violet-400"></i>
+              Filtro de Extremos (Inicial & Final)
+            </h2>
+            <p class="text-xs text-gray-400">
+              Aplica-se à compactação, conferência, mineração de blocos e workspace triplo.
+            </p>
+          </div>
+
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs font-mono text-gray-300 mb-1.5">
+                Dezenas Iniciais permitidas (ex: 01, 02, 03, 04 ou vazio = todas)
+              </label>
+              <input id="filter-start-input" type="text" value="" oninput="onGlobalFilterChange()" placeholder="Ex: 03, 04"
+                class="w-full rounded-xl bg-[#080b12] border border-gray-800 focus:border-violet-500 px-3 py-2 text-xs font-mono text-white outline-none" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-mono text-gray-300 mb-1.5">
+                Dezenas Finais permitidas (ex: 22, 23, 24, 25 ou vazio = todas)
+              </label>
+              <input id="filter-end-input" type="text" value="" oninput="onGlobalFilterChange()" placeholder="Ex: 22, 23, 24"
+                class="w-full rounded-xl bg-[#080b12] border border-gray-800 focus:border-violet-500 px-3 py-2 text-xs font-mono text-white outline-none" />
+            </div>
+          </div>
+
+          <!-- Atalhos de Filtro -->
+          <div class="space-y-1.5">
+            <span class="block text-[11px] font-mono text-gray-400">Atalhos rápidos de regime:</span>
+            <div class="flex flex-wrap gap-1.5 text-[11px] font-mono">
+              <button onclick="applyPresetFilter('', '')" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200 transition">
+                Todos
+              </button>
+              <button onclick="applyPresetFilter('', '24')" class="px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 transition">
+                Final 24
+              </button>
+              <button onclick="applyPresetFilter('', '22,23,24')" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition">
+                Final 22–24
+              </button>
+              <button onclick="applyPresetFilter('03,04', '22,23,24')" class="px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition">
+                Início 03–04 + Fim 22–24
+              </button>
+              <button onclick="applyPresetFilter('02', '22,23,24')" class="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+                Início 02 + Fim 22–24
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumo do filtro -->
+          <div id="filter-summary-box" class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 font-mono text-xs space-y-1">
+            <div class="flex justify-between text-gray-400">
+              <span>Concursos filtrados:</span>
+              <span id="filter-count-text" class="text-white font-bold">0 / 0 (0.0%)</span>
+            </div>
+            <div class="flex justify-between text-gray-400">
+              <span>Universo útil máximo:</span>
+              <span id="filter-universe-text" class="text-emerald-400 font-bold">01..25</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prévia da Base Carregada -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-white">Prévia dos Concursos Carregados</h3>
+          <span id="preview-table-meta" class="text-xs font-mono text-gray-400">0 linhas</span>
+        </div>
+        <div class="overflow-x-auto max-h-72">
+          <table class="w-full text-left font-mono text-xs border-collapse">
+            <thead>
+              <tr class="border-b border-gray-800 text-gray-400">
+                <th class="py-2 px-3">Concurso</th>
+                <th class="py-2 px-3">Data</th>
+                <th class="py-2 px-3">Início</th>
+                <th class="py-2 px-3">Final</th>
+                <th class="py-2 px-3">Dezenas Sorteadas</th>
+              </tr>
+            </thead>
+            <tbody id="draws-preview-tbody" class="divide-y divide-gray-800/60 text-gray-300"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 2: ESTATÍSTICA & SIMULADOR FINANCEIRO / ROI                      -->
+    <!-- =================================================================== -->
+    <section id="tab-estatistica" class="hidden space-y-6">
+      <!-- KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-4">
+          <div class="text-[11px] text-gray-400">TOTAL DE SORTEIOS</div>
+          <div id="stat-kpi-total" class="text-2xl font-extrabold text-white mt-1">0</div>
+          <div id="stat-kpi-filtered" class="text-xs text-emerald-400 mt-1">Filtrados: 0 (0%)</div>
+        </div>
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-4">
+          <div class="text-[11px] text-gray-400">INÍCIO LÍDER</div>
+          <div id="stat-kpi-start" class="text-2xl font-extrabold text-emerald-400 mt-1">--</div>
+          <div id="stat-kpi-start-sub" class="text-xs text-gray-400 mt-1">0 ocorrências</div>
+        </div>
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-4">
+          <div class="text-[11px] text-gray-400">FINAL LÍDER</div>
+          <div id="stat-kpi-end" class="text-2xl font-extrabold text-violet-400 mt-1">--</div>
+          <div id="stat-kpi-end-sub" class="text-xs text-gray-400 mt-1">0 ocorrências</div>
+        </div>
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-4">
+          <div class="text-[11px] text-gray-400">COMBO INÍCIO × FINAL TOP</div>
+          <div id="stat-kpi-combo" class="text-2xl font-extrabold text-amber-400 mt-1">--</div>
+          <div id="stat-kpi-combo-sub" class="text-xs text-gray-400 mt-1">0 ocorrências</div>
+        </div>
+      </div>
+
+      <!-- Gráficos de Dezena Inicial e Final -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl">
+          <h3 class="text-sm font-semibold text-white mb-3">Frequência de Dezena Inicial (%)</h3>
+          <div class="h-64">
+            <canvas id="start-chart"></canvas>
+          </div>
+        </div>
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl">
+          <h3 class="text-sm font-semibold text-white mb-3">Frequência de Dezena Final (%)</h3>
+          <div class="h-64">
+            <canvas id="end-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabelas de Quantidades e Percentuais (Inicial, Final e Agrupado) -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-2">
+          <h3 class="text-sm font-semibold text-emerald-400">Dezena Inicial (Qtd & %)</h3>
+          <div id="table-start-stats" class="font-mono text-xs divide-y divide-gray-800/70"></div>
+        </div>
+
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-2">
+          <h3 class="text-sm font-semibold text-violet-400">Dezena Final (Qtd & %)</h3>
+          <div id="table-end-stats" class="font-mono text-xs divide-y divide-gray-800/70"></div>
+        </div>
+
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-2">
+          <h3 class="text-sm font-semibold text-amber-400">Agrupado Inicial × Final (Clique p/ Filtrar)</h3>
+          <div id="table-combo-stats" class="font-mono text-xs divide-y divide-gray-800/70 max-h-80 overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- Simulador de Assimetria Financeira -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+          <div>
+            <h3 class="text-base font-semibold text-white">Simulador de Assimetria (1 Aposta / Concurso na Base)</h3>
+            <p class="text-xs text-gray-400">Avalia lucro líquido em toda a base considerando 1 volante por concurso.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+            <label class="flex items-center gap-1.5 text-gray-300">
+              <span>Custo/Conc (R$):</span>
+              <input id="sim-cost-input" type="number" step="0.5" value="1" oninput="renderSimRoiTable()"
+                class="w-20 rounded-lg bg-[#080b12] border border-gray-700 px-2 py-1 text-white" />
+            </label>
+            <label class="flex items-center gap-1.5 text-gray-300">
+              <span>Retorno/Acerto (R$):</span>
+              <input id="sim-payout-input" type="number" step="5" value="555" oninput="renderSimRoiTable()"
+                class="w-24 rounded-lg bg-[#080b12] border border-gray-700 px-2 py-1 text-emerald-400 font-bold" />
+            </label>
+          </div>
+        </div>
+        <div id="sim-roi-table" class="overflow-x-auto font-mono text-xs"></div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 3: SUGESTÃO DE RANGES & MOTOR DE COMPACTAÇÃO                  -->
+    <!-- =================================================================== -->
+    <section id="tab-compactacao" class="hidden space-y-6">
+      <!-- Sugestão Automática de Ranges -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-semibold text-white flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+              Sugestão de Ranges Baseada na Base Atual
+            </h2>
+            <p class="text-xs text-gray-400">Clique em qualquer sugestão para aplicar o filtro e rodar a compactação.</p>
+          </div>
+        </div>
+        <div id="suggested-ranges-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 font-mono text-xs"></div>
+      </div>
+
+      <!-- Configuração do Motor de Compactação -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+          <div>
+            <h3 class="text-base font-semibold text-white">Motor de Compactação (100% 15 Pontos no Escopo)</h3>
+            <p class="text-xs text-gray-400">
+              Agrupa concursos cuja união cabe no tamanho do volante e gera cobertura mínima de 15 pontos para os concursos filtrados.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+            <label class="flex items-center gap-1.5 text-gray-300">
+              <span>Dezenas/Jogo:</span>
+              <select id="ticket-size-select" onchange="runCompactionEngine()" class="rounded-lg bg-[#080b12] border border-gray-700 px-2.5 py-1.5 text-white">
+                <option value="18">18 dezenas</option>
+                <option value="19" selected>19 dezenas</option>
+                <option value="20">20 dezenas</option>
+              </select>
+            </label>
+            <button onclick="runCompactionEngine()" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+              Recalcular Compactação
+            </button>
+            <button onclick="exportTicketsTxt()" class="px-3.5 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-emerald-400 border border-gray-700 font-semibold transition">
+              Exportar .TXT
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs de Compactação -->
+        <div id="compaction-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-xs"></div>
+
+        <!-- Clusters Compactáveis (2 ou mais concursos em 1 jogo) -->
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-violet-400 font-mono">
+            Clusters Compactáveis (2+ Concursos em 1 Volante com 15 Pts)
+          </h4>
+          <div id="compaction-clusters-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-64 overflow-y-auto pr-1 font-mono text-xs"></div>
+        </div>
+
+        <!-- Volantes Gerados para 100% de 15 Pontos -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 font-mono">
+              Conjunto Mínimo de Volantes (100% de 15 Pontos no Escopo)
+            </h4>
+            <button onclick="goToConferenciaWithTickets()" class="text-xs font-mono text-emerald-400 hover:underline">
+              Abrir na Conferência Jogos × Sorteios →
+            </button>
+          </div>
+          <div id="compaction-tickets-list" class="space-y-2 font-mono text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 4: CONFERÊNCIA JOGOS × SORTEIOS (15 PTS + SUBPAINEL + SCROLL)   -->
+    <!-- =================================================================== -->
+    <section id="tab-conferencia" class="hidden space-y-6">
+      <!-- Editor / Sincronizador de Jogos -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-white">Conferência de Jogos × Sorteios (Foco 15 Pontos)</h2>
+            <p class="text-xs text-gray-400">
+              Confira se o conjunto de jogos atinge 100% de 15 pontos no recorte filtrado e veja o comportamento global.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <button onclick="syncAuditFromCompaction(true)" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">
+              Sincronizar Compactação
+            </button>
+            <button onclick="applyCustomAuditGames()" class="px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold transition">
+              Aplicar Jogos Editados
+            </button>
+            <button onclick="exportAuditCsv()" class="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-gray-200 border border-gray-700 font-semibold transition">
+              Exportar .CSV
+            </button>
+          </div>
+        </div>
+
+        <textarea id="audit-custom-games" rows="3" spellcheck="false"
+          placeholder="1 jogo por linha (15 a 20 dezenas)..."
+          class="w-full rounded-xl bg-[#080b12] border border-gray-800 focus:border-violet-500 p-2.5 text-xs font-mono text-gray-200 outline-none"></textarea>
+      </div>
+
+      <!-- Cards Comparativos: Escopo Filtrado vs. Escopo Global (15 Pontos) -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono">
+        <div id="audit-card-filtered" class="bg-terminal-card border border-emerald-500/40 rounded-2xl p-5 shadow-xl space-y-2"></div>
+        <div id="audit-card-global" class="bg-terminal-card border border-violet-500/40 rounded-2xl p-5 shadow-xl space-y-2"></div>
+      </div>
+
+      <!-- Subpainel de Apuração & Métricas Estatísticas da Matriz -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+          <div>
+            <h3 class="text-base font-semibold text-white">Subpainel de Apuração & Métricas Estatísticas da Matriz</h3>
+            <p id="audit-subpanel-subtitle" class="text-xs text-gray-400 font-mono">
+              Indicadores consolidados de ratio, cobertura de sorteios, Min/Max/Avg e desempenho por volante.
+            </p>
+          </div>
+          <div class="inline-flex rounded-xl bg-gray-900 p-1 border border-gray-800 font-mono text-xs">
+            <button onclick="setAuditSubpanelScope('filtered')" id="subpanel-scope-filtered" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold transition">
+              Escopo Filtrado
+            </button>
+            <button onclick="setAuditSubpanelScope('global')" id="subpanel-scope-global" class="px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition">
+              Escopo Global
+            </button>
+          </div>
+        </div>
+
+        <div id="audit-subpanel-kpis" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 font-mono text-xs"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div id="audit-subpanel-dist" class="lg:col-span-4 bg-[#080b12] border border-gray-800 rounded-xl p-4 font-mono text-xs space-y-2"></div>
+
+          <div class="lg:col-span-8 bg-[#080b12] border border-gray-800 rounded-xl p-4 space-y-3 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 font-mono text-xs">
+              <span id="perf-games-title" class="font-bold text-white">DESEMPENHO POR VOLANTE</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <select id="perf-games-filter" onchange="renderAuditSubpanel()" class="rounded-lg bg-gray-900 border border-gray-700 px-2 py-1 text-[11px] text-gray-200">
+                  <option value="all">Todos os jogos</option>
+                  <option value="with15">Com 15 pts</option>
+                  <option value="no15">Sem 15 pts</option>
+                </select>
+                <button onclick="setPerfViewMode('grid')" id="perf-mode-grid" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold">
+                  Grade Completa
+                </button>
+                <button onclick="setPerfViewMode('strip')" id="perf-mode-strip" class="px-2.5 py-1 rounded-lg bg-gray-800 text-gray-300 text-[11px]">
+                  Faixa Scroll
+                </button>
+              </div>
+            </div>
+            <div id="audit-per-game-cards"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Matriz Cruzada: Sorteios × Jogos com Scroll Horizontal Completo -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-base font-semibold text-white">Matriz Cruzada: Sorteios × Jogos (Foco 15 Pontos)</h3>
+            <p class="text-xs text-gray-400">
+              Use o scroll horizontal, os saltos de bloco ou clique em qualquer célula/linha para inspecionar.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 font-mono text-xs">
+            <button onclick="scrollMatrixBy(-420)" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200">← Esquerda</button>
+            <button onclick="scrollMatrixBy(420)" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-200">Direita →</button>
+
+            <div class="inline-flex rounded-xl bg-gray-900 p-1 border border-gray-800">
+              <button onclick="setAuditRowMode('filtered')" id="audit-mode-filtered" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold">
+                Apenas Filtrados
+              </button>
+              <button onclick="setAuditRowMode('global')" id="audit-mode-global" class="px-2.5 py-1 rounded-lg text-gray-400 hover:text-white">
+                Base Global (Todos)
+              </button>
+            </div>
+
+            <label class="inline-flex items-center gap-1.5 text-gray-300 cursor-pointer select-none">
+              <input id="audit-only-15-toggle" type="checkbox" onchange="renderAuditMatrix()" class="accent-emerald-500 rounded" />
+              <span>Só 15 pts</span>
+            </label>
+
+            <label class="inline-flex items-center gap-1.5 text-gray-300 cursor-pointer select-none">
+              <input id="audit-compact-toggle" type="checkbox" onchange="renderAuditMatrix()" class="accent-violet-500 rounded" />
+              <span>Compacta</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Barra de salto por blocos de jogos -->
+        <div id="matrix-block-jumps" class="flex flex-wrap items-center gap-1.5 font-mono text-[11px]"></div>
+
+        <div id="matrix-scroll-container" class="matrix-scroll-wrapper rounded-xl border border-gray-800 bg-[#080b12]">
+          <table id="audit-matrix-table" class="w-full text-left font-mono text-xs border-collapse min-w-max">
+            <thead id="audit-matrix-thead" class="text-gray-400 border-b border-gray-800"></thead>
+            <tbody id="audit-matrix-tbody" class="divide-y divide-gray-800/60"></tbody>
+            <tfoot id="audit-matrix-tfoot" class="border-t border-gray-700 font-bold"></tfoot>
+          </table>
+        </div>
+
+        <!-- Painel de Inspeção de Célula / Linha -->
+        <div id="audit-inspector-box" class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 font-mono text-xs text-gray-300">
+          Clique em qualquer linha de sorteio ou pontuação na matriz para ver os detalhes.
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 5: MINERADOR DE BLOCOS (FIXAR / EXCLUIR)                        -->
+    <!-- =================================================================== -->
+    <section id="tab-blocos" class="hidden space-y-6">
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-gray-800 pb-3">
+          <div>
+            <h2 class="text-base font-semibold text-white">Minerador de Blocos para FIXAR ou EXCLUIR</h2>
+            <p class="text-xs text-gray-400">
+              Identifica combinações de dezenas que aparecem juntas com alta frequência (Fixar) ou ficam ausentes juntas (Excluir).
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 font-mono text-xs">
+            <label class="flex items-center gap-1.5 text-gray-300">
+              <span>Tamanho do Bloco:</span>
+              <select id="block-size-select" onchange="runBlockMiner()" class="rounded-lg bg-[#080b12] border border-gray-700 px-2.5 py-1.5 text-white">
+                <option value="3">Ternos (3 dezenas)</option>
+                <option value="4" selected>Quadras (4 dezenas)</option>
+                <option value="5">Quinas (5 dezenas)</option>
+                <option value="6">Senas (6 dezenas)</option>
+              </select>
+            </label>
+            <button onclick="runBlockMiner()" class="px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold transition">
+              Minerar Blocos
+            </button>
+          </div>
+        </div>
+
+        <!-- Dezenas fixadas / excluídas manualmente -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 font-mono text-xs">
+          <div class="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 flex items-center justify-between gap-2">
+            <div>
+              <span class="text-emerald-400 font-bold">FIXAR:</span>
+              <span id="pinned-fix-display" class="text-gray-200 ml-1">Nenhuma</span>
+            </div>
+            <button onclick="clearPinned('fix')" class="text-[11px] text-emerald-300 hover:underline">Limpar</button>
+          </div>
+          <div class="p-3 rounded-xl bg-rose-950/20 border border-rose-500/30 flex items-center justify-between gap-2">
+            <div>
+              <span class="text-rose-400 font-bold">EXCLUIR:</span>
+              <span id="pinned-exc-display" class="text-gray-200 ml-1">Nenhuma</span>
+            </div>
+            <button onclick="clearPinned('exc')" class="text-[11px] text-rose-300 hover:underline">Limpar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Blocos para FIXAR -->
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div>
+              <h3 class="text-base font-semibold text-emerald-400 flex items-center gap-2">
+                <i data-lucide="pin" class="w-4 h-4"></i>
+                Top Blocos para FIXAR (Alta Presença Conjunta)
+              </h3>
+              <p class="text-xs text-gray-400">Conjuntos que saem juntos no maior número de concursos do recorte.</p>
+            </div>
+            <span id="miner-scope-badge-1" class="text-[11px] font-mono px-2 py-1 rounded bg-gray-900 text-gray-400">0 jogos</span>
+          </div>
+          <div id="blocks-fix-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+
+        <!-- Blocos para EXCLUIR -->
+        <div class="bg-terminal-card border border-terminal-border rounded-2xl p-5 shadow-xl space-y-4">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-3">
+            <div>
+              <h3 class="text-base font-semibold text-rose-400 flex items-center gap-2">
+                <i data-lucide="ban" class="w-4 h-4"></i>
+                Top Blocos para EXCLUIR (Alta Ausência Conjunta)
+              </h3>
+              <p class="text-xs text-gray-400">Dezenas que mais ficam de fora juntas — ideais para cortar ao montar volantes de 19.</p>
+            </div>
+            <span id="miner-scope-badge-2" class="text-[11px] font-mono px-2 py-1 rounded bg-gray-900 text-gray-400">0 jogos</span>
+          </div>
+          <div id="blocks-exclude-list" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- ABA 6: PAINEL TRIPLO FULL HD (1-SORTEIOS · 2-PALPITES · 3-APURAÇÃO) -->
+    <!-- =================================================================== -->
+    <section id="tab-triplo" class="hidden space-y-4">
+      <!-- Barra superior de controle Full HD -->
+      <div class="bg-terminal-card border border-terminal-border rounded-2xl px-5 py-3.5 shadow-xl flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono text-xs font-bold">
+            LAYOUT FULL HD (1920×1080)
+          </span>
+          <div>
+            <h2 class="text-sm 2xl:text-base font-semibold text-white">Workspace Triplo: Sorteios × Palpites × Apuração (15 & 14 Pts)</h2>
+            <p class="text-xs text-gray-400">Clique em qualquer linha do 3º painel para abrir o popup completo de conferência do concurso.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <div class="inline-flex rounded-xl bg-gray-900 p-1 border border-gray-800">
+            <button onclick="setTripleScope('filtered')" id="triple-scope-filtered" class="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold transition">
+              Filtrados
+            </button>
+            <button onclick="setTripleScope('global')" id="triple-scope-global" class="px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition">
+              Global
+            </button>
+          </div>
+          <button onclick="syncTripleFromCompaction()" class="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-emerald-400 border border-gray-700 font-semibold transition">
+            Sincronizar Compactação
+          </button>
+        </div>
+      </div>
+
+      <!-- Grade de 3 Painéis Lado a Lado em Full HD -->
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-4 2xl:gap-5 items-stretch">
+
+        <!-- PAINEL 1: SORTEIOS -->
+        <div class="xl:col-span-4 bg-terminal-card border border-terminal-border rounded-2xl p-4 2xl:p-5 shadow-xl flex flex-col space-y-3 min-w-0">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-emerald-500/20 text-emerald-400 font-mono text-xs font-bold flex items-center justify-center">1</span>
+              <div>
+                <h3 class="text-sm 2xl:text-base font-semibold text-white">Sorteios</h3>
+                <p id="triple-draws-meta" class="text-[11px] font-mono text-gray-400">0 concursos carregados</p>
+              </div>
+            </div>
+            <input id="triple-draw-search" type="text" oninput="renderTriplePanel()" placeholder="Filtrar conc..."
+              class="w-28 2xl:w-32 rounded-xl bg-gray-900 border border-gray-800 focus:border-emerald-500 px-2.5 py-1 text-xs font-mono text-gray-200 outline-none" />
+          </div>
+
+          <div id="triple-draws-list" class="space-y-2 overflow-y-auto max-h-[660px] 2xl:max-h-[760px] pr-1"></div>
+        </div>
+
+        <!-- PAINEL 2: PALPITES -->
+        <div class="xl:col-span-4 bg-terminal-card border border-terminal-border rounded-2xl p-4 2xl:p-5 shadow-xl flex flex-col space-y-3 min-w-0">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-violet-500/20 text-violet-400 font-mono text-xs font-bold flex items-center justify-center">2</span>
+              <div>
+                <h3 class="text-sm 2xl:text-base font-semibold text-white">Palpites</h3>
+                <p id="triple-picks-meta" class="text-[11px] font-mono text-gray-400">0 volantes ativos</p>
+              </div>
+            </div>
+            <button onclick="applyTriplePicksTextarea()" class="px-2.5 py-1 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-mono font-semibold transition">
+              Aplicar
+            </button>
+          </div>
+
+          <textarea id="triple-picks-editor" rows="5" spellcheck="false"
+            placeholder="Cole ou edite seus palpites (1 jogo por linha)..."
+            class="w-full rounded-xl bg-[#080b12] border border-gray-800 focus:border-violet-500 p-2.5 text-xs font-mono text-gray-200 outline-none resize-none"></textarea>
+
+          <div id="triple-picks-list" class="space-y-2 overflow-y-auto max-h-[520px] 2xl:max-h-[615px] pr-1"></div>
+        </div>
+
+        <!-- PAINEL 3: APURAÇÃO POR CONCURSO (RESUMO 15 E 14 PONTOS + POPUP AO CLICAR) -->
+        <div class="xl:col-span-4 bg-terminal-card border border-terminal-border rounded-2xl p-4 2xl:p-5 shadow-xl flex flex-col space-y-3 min-w-0">
+          <div class="flex items-center justify-between border-b border-gray-800 pb-2.5">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-400 font-mono text-xs font-bold flex items-center justify-center">3</span>
+              <div>
+                <h3 class="text-sm 2xl:text-base font-semibold text-white">Apuração por Concurso</h3>
+                <p id="triple-audit-meta" class="text-[11px] font-mono text-gray-400">Resumo de 15 e 14 pontos</p>
+              </div>
+            </div>
+            <label class="inline-flex items-center gap-1.5 text-[11px] font-mono text-gray-300 cursor-pointer select-none">
+              <input id="triple-only-hits-toggle" type="checkbox" onchange="renderTriplePanel()" class="accent-amber-500 rounded" />
+              <span>Só 15/14</span>
+            </label>
+          </div>
+
+          <!-- Totais consolidados no topo do 3º painel -->
+          <div class="grid grid-cols-2 gap-2.5 font-mono">
+            <div class="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center justify-between">
+              <span class="text-[11px] text-emerald-300">Total 15 Pts</span>
+              <span id="triple-total-15" class="text-base 2xl:text-lg font-extrabold text-emerald-400">0</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-amber-950/25 border border-amber-500/30 flex items-center justify-between">
+              <span class="text-[11px] text-amber-300">Total 14 Pts</span>
+              <span id="triple-total-14" class="text-base 2xl:text-lg font-extrabold text-amber-400">0</span>
+            </div>
+          </div>
+
+          <div id="triple-audit-list" class="space-y-2 overflow-y-auto max-h-[580px] 2xl:max-h-[675px] pr-1"></div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Popup / Modal de Detalhes da Apuração do Concurso -->
+  <div id="triple-detail-modal" onclick="closeTripleModalOnBackdrop(event)" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-terminal-card border border-gray-700 rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-gray-800 flex items-center justify-between gap-3 bg-[#0d1322]">
+        <div>
+          <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            DETALHAMENTO DO CONCURSO
+          </span>
+          <h3 id="triple-modal-title" class="text-base 2xl:text-lg font-bold text-white font-mono mt-1">Concurso #0000</h3>
+        </div>
+        <button onclick="closeTripleModal()" class="px-3 py-1.5 rounded-xl bg-gray-800 hover:bg-gray-700 text-xs font-mono text-gray-200 transition">
+          Fechar ✕
+        </button>
+      </div>
+
+      <div id="triple-modal-body" class="p-5 overflow-y-auto space-y-4 text-xs font-mono"></div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-terminal-border bg-[#080b12] py-4 px-4 sm:px-6 text-xs font-mono text-gray-500">
+    <div class="max-w-7xl 2xl:max-w-[1840px] mx-auto flex flex-wrap items-center justify-between gap-2">
+      <span>Lotofácil Quant Analytics · Motor Bitmask 32-bit</span>
+      <span>Ferramenta analítica estatística — sem garantia de resultados futuros.</span>
+    </div>
+  </footer>
+
+  <script>
+    // =======================================================================
+    // 1. DADOS PADRÃO (114 CONCURSOS: 3717 A 3830)
+    // =======================================================================
+    const SAMPLE_LOTOFACIL_TXT = `3830	15/11/2026 	01 03 04 09 12 13 14 16 17 18 21 22 23 24 25 	Clique aqui
+3829	13/11/2026 	01 02 04 06 09 10 13 15 16 18 19 20 22 23 24 	Clique aqui
+3828	12/11/2026 	03 05 07 08 11 13 14 15 18 19 20 21 22 23 25 	Clique aqui
+3827	11/11/2026 	01 02 04 05 06 10 11 13 15 16 18 20 21 22 23 	Clique aqui
+3826	10/11/2026 	01 02 03 05 08 09 12 13 15 18 19 21 22 24 25 	Clique aqui
+3825	09/11/2026 	01 03 04 05 06 07 08 09 10 14 15 17 19 20 23 	Clique aqui
+3824	08/11/2026 	01 02 03 07 11 12 13 14 15 17 18 19 22 24 25 	Clique aqui
+3823	06/11/2026 	03 06 07 08 10 11 15 16 17 18 20 21 22 23 24 	Clique aqui
+3822	05/11/2026 	01 02 06 07 09 10 12 13 15 17 18 20 21 24 25 	Clique aqui
+3821	04/11/2026 	01 05 06 09 10 12 14 17 18 19 20 21 22 23 25 	Clique aqui
+3820    03/11/2026 	02 03 05 06 11 12 13 14 15 16 21 22 23 24 25 	Clique aqui
+3819	01/11/2026 	01 05 06 07 08 09 11 12 13 14 15 16 22 24 25 	Clique aqui
+3818	30/10/2026 	02 03 04 05 06 12 14 15 16 17 19 20 22 23 24 	Clique aqui
+3817	29/10/2026 	02 06 08 10 11 12 13 15 16 18 19 22 23 24 25 	Clique aqui
+3816	28/10/2026 	01 02 03 04 06 08 13 14 16 17 18 20 22 24 25 	Clique aqui
+3815	27/10/2026	03 05 06 09 10 11 12 13 14 15 16 17 19 23 25	Clique aqui
+3814	26/10/2026	01 04 06 08 09 12 13 15 16 17 18 21 22 24 25	Clique aqui
+3813	24/10/2026	04 05 06 08 10 12 13 14 15 16 17 20 22 23 25	Clique aqui
+3812	23/10/2026	03 04 05 07 08 11 13 16 17 19 20 21 23 24 25	Clique aqui
+3811	22/10/2026	01 03 05 07 08 09 10 11 12 15 16 18 19 23 25	Clique aqui
+3810	21/10/2026	01 05 06 07 10 11 14 15 16 17 18 19 20 23 24	Clique aqui
+3809	20/10/2026	01 03 04 05 06 08 09 11 17 18 19 20 21 23 25	Clique aqui
+3808	19/10/2026	01 04 07 10 12 13 14 15 17 18 19 20 21 22 24	Clique aqui
+3807	18/10/2026	01 03 04 07 10 11 13 16 17 19 20 22 23 24 25	Clique aqui
+3806	16/10/2026	04 05 06 07 08 09 11 13 16 19 20 21 23 24 25	Clique aqui
+3805	15/10/2026	03 05 06 07 08 10 11 13 14 15 19 22 23 24 25	Clique aqui
+3804	14/10/2026	01 02 06 07 08 12 14 15 16 17 18 19 21 24 25	Clique aqui
+3803	13/10/2026	03 06 07 08 09 11 12 13 15 16 19 20 21 22 23	Clique aqui
+3802	11/10/2026	02 03 05 06 09 10 11 12 14 15 19 20 21 23 24	Clique aqui
+3801	09/10/2026	03 04 07 08 09 11 12 13 15 17 19 20 21 23 24	Clique aqui
+3800	08/10/2026	01 02 03 04 05 07 08 09 10 12 13 14 15 19 21	Clique aqui
+3799	07/10/2026	01 03 04 05 07 08 10 12 13 18 19 20 23 24 25	Clique aqui
+3798	06/10/2026	01 02 04 05 06 07 08 09 10 11 14 18 19 20 23	Clique aqui
+3797	05/10/2026	01 02 03 06 07 08 09 10 13 14 16 18 19 20 23	Clique aqui
+3796	03/10/2026	03 04 05 06 07 09 10 11 12 15 16 19 20 21 24	Clique aqui
+3795	02/10/2026	01 03 04 05 06 08 10 11 12 13 14 18 19 22 24	Clique aqui
+3794	01/10/2026	01 03 04 05 06 08 10 12 13 15 18 19 21 23 24	Clique aqui
+3793	30/09/2026	01 03 07 08 10 11 13 14 15 17 19 20 21 24 25	Clique aqui
+3792	29/09/2026	02 04 06 07 08 10 11 12 14 15 16 20 23 24 25	Clique aqui
+3791	28/09/2026	01 02 04 06 08 09 11 12 13 14 15 16 19 24 25	Clique aqui
+3790	27/09/2026	01 03 04 05 06 07 09 11 14 15 16 17 20 21 25	Clique aqui
+3789	25/09/2026	06 07 08 09 11 12 13 14 15 16 17 18 19 23 25	Clique aqui
+3788	24/09/2026	01 04 05 07 08 09 12 16 17 18 20 21 22 23 24	Clique aqui
+3787	23/09/2026	03 04 06 08 10 11 12 13 15 17 19 20 22 23 24	Clique aqui
+3786	22/09/2026	01 03 06 07 08 09 12 13 14 16 18 21 23 24 25	Clique aqui
+3785	21/09/2026	01 04 07 08 11 12 14 15 17 18 19 22 23 24 25	Clique aqui
+3784	20/09/2026	01 02 08 10 11 12 15 16 18 19 20 21 22 24 25	Clique aqui
+3783	18/09/2026	01 03 04 05 06 12 14 15 16 17 19 22 23 24 25	Clique aqui
+3782	17/09/2026	03 04 05 07 08 11 15 16 17 18 19 20 22 23 25	Clique aqui
+3781	16/09/2026	03 05 06 07 08 09 11 12 13 16 19 21 22 24 25	Clique aqui
+3780	15/09/2026	01 02 03 04 05 06 07 12 15 16 17 19 21 22 23	Clique aqui
+3779	03/09/2026	03 04 05 07 08 10 11 13 14 16 17 19 23 24 25	Clique aqui
+3778	02/09/2026	01 02 03 05 06 08 09 10 13 14 16 17 18 20 22	Clique aqui
+3777	01/09/2026	03 05 07 08 09 10 12 13 15 19 20 21 22 24 25	Clique aqui
+3776	31/08/2026	03 05 07 08 10 14 16 17 18 19 20 21 23 24 25	Clique aqui
+3775	30/08/2026	01 04 05 06 08 10 11 12 13 15 17 18 19 23 25	Clique aqui
+3774	28/08/2026	01 03 04 05 06 07 09 12 14 15 16 18 19 23 24	Clique aqui
+3773	27/08/2026	03 04 07 09 11 13 14 15 17 18 20 21 22 24 25	Clique aqui
+3772	26/08/2026	03 05 06 07 08 09 11 12 14 15 18 20 21 23 25	Clique aqui
+3771	25/08/2026	02 03 04 05 09 10 11 12 15 16 17 18 21 23 25	Clique aqui
+3770	24/08/2026	01 02 04 07 08 12 13 15 16 17 18 19 23 24 25	Clique aqui
+3769	23/08/2026	01 02 03 04 05 09 10 11 15 16 17 21 23 24 25	Clique aqui
+3768	21/08/2026	02 03 04 05 06 07 10 11 12 14 15 17 20 23 24	Clique aqui
+3767	20/08/2026	02 04 06 07 09 10 11 13 14 15 16 20 21 22 23	Clique aqui
+3766	19/08/2026	01 02 03 05 08 09 11 13 14 16 17 19 21 23 24	Clique aqui
+3765	18/08/2026	01 05 06 10 11 12 13 15 16 17 19 21 22 24 25	Clique aqui
+3764	17/08/2026	02 03 04 05 06 07 08 09 12 13 15 18 21 22 25	Clique aqui
+3763	16/08/2026	01 02 03 04 05 08 09 14 15 17 20 21 22 23 24	Clique aqui
+3762	14/08/2026	01 02 03 04 05 06 09 10 13 16 18 21 22 23 25	Clique aqui
+3761	13/08/2026	01 03 06 09 12 13 14 15 16 17 18 21 23 24 25	Clique aqui
+3760	12/08/2026	02 04 05 08 09 10 11 13 14 16 19 21 22 24 25	Clique aqui
+3759	11/08/2026	01 02 04 05 06 07 09 10 11 12 13 14 17 24 25	Clique aqui
+3758	10/08/2026	01 03 04 05 08 09 11 12 13 14 17 18 20 24 25	Clique aqui
+3757	09/08/2026	01 02 03 04 06 08 11 12 15 17 20 21 22 23 24	Clique aqui
+3756	07/08/2026	02 03 05 06 09 10 11 13 14 15 16 19 20 21 22	Clique aqui
+3755	06/08/2026	03 04 05 07 08 09 11 12 16 18 20 22 23 24 25	Clique aqui
+3754	05/08/2026	01 03 04 05 07 08 11 12 13 14 16 20 21 23 25	Clique aqui
+3753	04/08/2026	01 02 04 06 08 09 14 15 16 17 19 21 22 24 25	Clique aqui
+3752	03/08/2026	02 03 06 07 09 10 11 12 13 14 15 16 17 21 24	Clique aqui
+3751	02/08/2026	01 02 04 07 08 09 11 12 16 17 18 19 21 23 24	Clique aqui
+3750	31/07/2026	01 02 05 06 07 11 12 13 15 18 19 20 22 24 25	Clique aqui
+3749	30/07/2026	01 02 03 07 08 09 11 12 14 17 19 21 23 24 25	Clique aqui
+3748	29/07/2026	01 04 05 06 08 09 11 13 14 15 17 19 20 22 25	Clique aqui
+3747	28/07/2026	01 02 04 05 06 08 09 11 12 13 18 19 21 24 25	Clique aqui
+3746	27/07/2026	01 03 04 06 07 08 09 10 14 15 17 18 21 22 24	Clique aqui
+3745	26/07/2026	01 02 04 05 06 07 08 09 10 12 13 19 21 22 24	Clique aqui
+3744	24/07/2026	01 02 03 05 07 10 14 16 17 18 20 21 22 23 24	Clique aqui
+3743	23/07/2026	02 03 04 05 09 10 11 13 15 18 19 20 21 23 25	Clique aqui
+3742	22/07/2026	01 04 05 06 09 10 12 13 14 15 16 19 20 21 23	Clique aqui
+3741	21/07/2026	02 03 04 05 09 11 12 14 15 16 18 20 21 22 23	Clique aqui
+3740	20/07/2026	01 02 05 06 08 09 11 12 13 15 16 17 20 21 22	Clique aqui
+3739	19/07/2026	01 04 05 06 09 11 13 15 16 18 19 20 23 24 25	Clique aqui
+3738	17/07/2026	02 03 04 05 07 08 10 11 13 14 17 18 20 23 24	Clique aqui
+3737	16/07/2026	02 03 05 06 08 09 11 12 13 14 15 17 22 23 25	Clique aqui
+3736	15/07/2026	03 04 06 07 08 09 11 12 14 17 18 19 21 22 23	Clique aqui
+3735	14/07/2026	03 05 07 12 14 15 16 17 18 20 21 22 23 24 25	Clique aqui
+3734	13/07/2026	02 03 05 08 10 12 13 14 15 16 17 19 22 23 25	Clique aqui
+3733	11/07/2026	01 02 03 05 07 10 11 12 13 14 16 17 19 22 25	Clique aqui
+3732	10/07/2026	02 03 07 08 11 13 16 17 18 19 20 22 23 24 25	Clique aqui
+3731	09/07/2026	01 02 04 05 06 07 10 11 12 13 16 17 22 23 25	Clique aqui
+3730	08/07/2026	02 03 05 06 08 11 12 13 14 15 16 19 20 21 24	Clique aqui
+3729	07/07/2026	01 02 03 05 06 11 12 13 14 15 16 18 20 21 22	Clique aqui
+3728	06/07/2026	01 02 03 06 07 08 10 11 16 17 19 21 22 23 25	Clique aqui
+3727	04/07/2026	01 02 03 04 05 09 10 11 13 14 16 18 19 22 23	Clique aqui
+3726	03/07/2026	02 05 06 07 10 13 14 17 18 19 20 21 22 24 25	Clique aqui
+3725	02/07/2026	01 02 04 05 06 08 11 13 14 16 17 19 21 24 25	Clique aqui
+3724	01/07/2026	01 02 03 05 06 07 12 15 16 17 19 21 22 24 25	Clique aqui
+3723	30/06/2026	02 04 05 06 07 10 12 15 17 18 19 20 22 23 25	Clique aqui
+3722	29/06/2026	02 03 05 06 09 10 11 12 13 14 15 17 19 20 23	Clique aqui
+3721	27/06/2026	01 03 04 05 07 08 10 11 12 14 15 20 21 23 24	Clique aqui
+3720	26/06/2026	01 05 07 08 09 10 11 13 15 16 17 18 20 22 24	Clique aqui
+3719	25/06/2026	02 03 04 08 10 11 12 14 15 18 19 21 22 23 25	Clique aqui
+3718	23/06/2026	01 05 07 09 11 12 14 16 17 18 19 20 21 22 25	Clique aqui
+3717	22/06/2026	01 02 04 05 06 07 09 10 11 14 15 17 18 20 25	Clique aqui`;
+
+    // =======================================================================
+    // 2. ESTADO GLOBAL DA APLICAÇÃO
+    // =======================================================================
+    let draws = [];
+    let generatedTickets = [];
+    let auditTickets = [];
+    let auditRowMode = 'filtered';
+    let auditSubpanelScope = 'filtered';
+    let gamePerfViewMode = 'grid';
+    let tripleScope = 'filtered';
+    let pinnedFix = new Set();
+    let pinnedExclude = new Set();
+    let startChartInstance = null;
+    let endChartInstance = null;
+
+    // =======================================================================
+    // 3. UTILITÁRIOS (BITMASK, FORMATAÇÃO, TOAST, DOWNLOAD)
+    // =======================================================================
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function formatNums(arr) {
+      return arr.map(pad2).join(' ');
+    }
+
+    function numsToMask(nums) {
+      let mask = 0;
+      for (const n of nums) {
+        mask |= (1 << (n - 1));
+      }
+      return mask >>> 0;
+    }
+
+    function maskToNums(mask) {
+      const res = [];
+      for (let n = 1; n <= 25; n++) {
+        if ((mask >>> (n - 1)) & 1) res.push(n);
+      }
+      return res;
+    }
+
+    function popcount(x) {
+      let v = x >>> 0;
+      let c = 0;
+      while (v) {
+        v &= (v - 1);
+        c++;
+      }
+      return c;
+    }
+
+    function showToast(msg, type = 'success') {
+      const box = document.getElementById('toast-box');
+      const dot = document.getElementById('toast-dot');
+      const text = document.getElementById('toast-msg');
+      text.textContent = msg;
+      dot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${type === 'error' ? 'bg-rose-400' : 'bg-emerald-400'}`;
+      box.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        box.classList.add('hidden');
+      }, 3000);
+    }
+
+    function triggerFileDownload(filename, content, mime = 'text/plain;charset=utf-8') {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function downloadSelfSingleFile() {
+      const htmlContent = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      triggerFileDownload('lotofacil_analytics.html', htmlContent, 'text/html;charset=utf-8');
+      showToast('Arquivo lotofacil_analytics.html gerado para download!');
+    }
+
+    // =======================================================================
+    // 4. NAVEGAÇÃO ENTRE ABAS
+    // =======================================================================
+    function switchTab(tabName) {
+      const tabs = ['dados', 'estatistica', 'compactacao', 'conferencia', 'blocos', 'triplo'];
+      tabs.forEach(t => {
+        const sec = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tabName);
+        if (btn) {
+          if (t === tabName) {
+            btn.className = 'flex items-center gap-2 px-4 py-3 text-emerald-400 border-b-2 border-emerald-400 whitespace-nowrap transition-colors';
+          } else {
+            btn.className = 'flex items-center gap-2 px-4 py-3 text-gray-400 hover:text-gray-200 whitespace-nowrap transition-colors';
+          }
+        }
+      });
+
+      if (tabName === 'estatistica') {
+        renderStatistics();
+      } else if (tabName === 'compactacao') {
+        runCompactionEngine();
+      } else if (tabName === 'conferencia') {
+        renderAuditMatrix();
+      } else if (tabName === 'blocos') {
+        runBlockMiner();
+      } else if (tabName === 'triplo') {
+        syncTripleEditorIfEmpty();
+        renderTriplePanel();
+      }
+    }
+
+    // =======================================================================
+    // 5. LEITURA E PARSE DE lotofacil.txt
+    // =======================================================================
+    function parseAndLoadData(notify = false) {
+      const raw = document.getElementById('raw-data-input').value || '';
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach((line, idx) => {
+        // Remove expressões comuns como "Clique aqui"
+        const cleaned = line.replace(/clique\s+aqui/ig, ' ');
+        const tokens = cleaned.match(/\d+/g) || [];
+        if (tokens.length < 15) return;
+
+        // Detecta data DD/MM/YYYY se existir na linha
+        const dateMatch = line.match(/\b\d{2}\/\d{2}\/\d{4}\b/);
+        const dateStr = dateMatch ? dateMatch[0] : '--/--/----';
+
+        let contestId = String(idx + 1);
+        let numTokens = tokens.map(Number);
+
+        // Se houver mais de 15 números, tenta identificar concurso + data
+        if (numTokens.length > 15) {
+          // Procura sequência contígua de 15 dezenas válidas (1..25)
+          let found15 = null;
+          // Se o primeiro token for número de concurso (ex: 3830) e os 15 seguintes forem dezenas 1..25:
+          if (!dateMatch && numTokens.length >= 16) {
+            const candidate = numTokens.slice(1, 16);
+            if (candidate.every(n => n >= 1 && n <= 25) && new Set(candidate).size === 15) {
+              contestId = String(numTokens[0]);
+              found15 = candidate;
+            }
+          }
+          if (!found15 && dateMatch) {
+            // Exclui dia, mês e ano do token match
+            const dateParts = new Set(dateMatch[0].split('/').map(Number));
+            const filteredNums = [];
+            // Primeiro token antes da data costuma ser o concurso
+            const beforeDate = line.slice(0, dateMatch.index).match(/\d+/g);
+            if (beforeDate && beforeDate.length) contestId = beforeDate[0];
+
+            const afterDate = line.slice(dateMatch.index + dateMatch[0].length).match(/\d+/g) || [];
+            afterDate.forEach(t => {
+              const val = Number(t);
+              if (val >= 1 && val <= 25 && !filteredNums.includes(val) && filteredNums.length < 15) {
+                filteredNums.push(val);
+              }
+            });
+            if (filteredNums.length === 15) found15 = filteredNums;
+          }
+
+          if (!found15) {
+            // Fallback: pega os últimos 15 dezenas válidas 1..25
+            const valid15 = numTokens.filter(n => n >= 1 && n <= 25);
+            if (valid15.length >= 15) {
+              found15 = valid15.slice(-15);
+              if (numTokens[0] > 25) contestId = String(numTokens[0]);
+            }
+          }
+
+          if (!found15) return;
+          numTokens = found15;
+        } else {
+          if (!numTokens.every(n => n >= 1 && n <= 25)) return;
+        }
+
+        const uniqueSorted = [...new Set(numTokens)].sort((a, b) => a - b);
+        if (uniqueSorted.length !== 15) return;
+
+        parsed.push({
+          id: contestId,
+          date: dateStr,
+          nums: uniqueSorted,
+          start: uniqueSorted[0],
+          end: uniqueSorted[14],
+          mask: numsToMask(uniqueSorted)
+        });
+      });
+
+      if (!parsed.length) {
+        document.getElementById('parse-status-msg').textContent = 'Nenhuma linha válida encontrada.';
+        if (notify) showToast('Nenhuma linha válida de 15 dezenas encontrada.', 'error');
+        return;
+      }
+
+      draws = parsed;
+      document.getElementById('parse-status-msg').textContent = `${draws.length} concursos carregados.`;
+      updateHeaderAndFilterUI();
+      renderDrawsPreview();
+
+      if (!auditTickets.length) {
+        runCompactionEngine(false);
+      } else {
+        renderAuditMatrix();
+        renderTriplePanel();
+      }
+
+      if (notify) showToast(`${draws.length} concursos processados com sucesso!`);
+    }
+
+    function restoreSampleData() {
+      document.getElementById('raw-data-input').value = SAMPLE_LOTOFACIL_TXT;
+      applyPresetFilter('', '');
+      parseAndLoadData(true);
+    }
+
+    function clearDataInput() {
+      document.getElementById('raw-data-input').value = '';
+      draws = [];
+      updateHeaderAndFilterUI();
+      renderDrawsPreview();
+      showToast('Entrada limpa.');
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById('raw-data-input').value = e.target.result || '';
+        parseAndLoadData(true);
+      };
+      reader.readAsText(file);
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      document.getElementById('drop-zone').classList.add('border-emerald-400', 'bg-emerald-950/20');
+    }
+
+    function handleDragLeave(e) {
+      e.preventDefault();
+      document.getElementById('drop-zone').classList.remove('border-emerald-400', 'bg-emerald-950/20');
+    }
+
+    function handleDrop(e) {
+      e.preventDefault();
+      handleDragLeave(e);
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById('raw-data-input').value = ev.target.result || '';
+        parseAndLoadData(true);
+      };
+      reader.readAsText(file);
+    }
+
+    function renderDrawsPreview() {
+      const tbody = document.getElementById('draws-preview-tbody');
+      const meta = document.getElementById('preview-table-meta');
+      meta.textContent = `${draws.length} concursos (exibindo até 40)`;
+      tbody.innerHTML = draws.slice(0, 40).map(d => `
+        <tr class="hover:bg-gray-900/50">
+          <td class="py-1.5 px-3 font-bold text-white">${d.id}</td>
+          <td class="py-1.5 px-3 text-gray-400">${d.date}</td>
+          <td class="py-1.5 px-3 text-emerald-400 font-bold">${pad2(d.start)}</td>
+          <td class="py-1.5 px-3 text-violet-400 font-bold">${pad2(d.end)}</td>
+          <td class="py-1.5 px-3 text-gray-200">${formatNums(d.nums)}</td>
+        </tr>
+      `).join('');
+    }
+
+    // =======================================================================
+    // 6. FILTRO DE EXTREMOS (INICIAL & FINAL)
+    // =======================================================================
+    function parseNumListInput(str) {
+      if (!str || !str.trim()) return null;
+      const vals = str.replace(/[^\d]+/g, ' ').trim().split(/\s+/).map(Number).filter(n => n >= 1 && n <= 25);
+      return vals.length ? new Set(vals) : null;
+    }
+
+    function getActiveFilterSets() {
+      const startSet = parseNumListInput(document.getElementById('filter-start-input')?.value || '');
+      const endSet = parseNumListInput(document.getElementById('filter-end-input')?.value || '');
+      return { startSet, endSet };
+    }
+
+    function getFilteredDraws() {
+      const { startSet, endSet } = getActiveFilterSets();
+      return draws.filter(d => {
+        if (startSet && !startSet.has(d.start)) return false;
+        if (endSet && !endSet.has(d.end)) return false;
+        return true;
+      });
+    }
+
+    function applyPresetFilter(startStr, endStr) {
+      document.getElementById('filter-start-input').value = startStr;
+      document.getElementById('filter-end-input').value = endStr;
+      onGlobalFilterChange();
+    }
+
+    function onGlobalFilterChange() {
+      updateHeaderAndFilterUI();
+      if (!document.getElementById('tab-estatistica').classList.contains('hidden')) {
+        renderStatistics();
+      }
+      if (!document.getElementById('tab-compactacao').classList.contains('hidden')) {
+        runCompactionEngine(false);
+      }
+      if (!document.getElementById('tab-conferencia').classList.contains('hidden')) {
+        renderAuditMatrix();
+      }
+      if (!document.getElementById('tab-blocos').classList.contains('hidden')) {
+        runBlockMiner();
+      }
+      if (!document.getElementById('tab-triplo').classList.contains('hidden')) {
+        renderTriplePanel();
+      }
+    }
+
+    function updateHeaderAndFilterUI() {
+      const total = draws.length;
+      const filtered = getFilteredDraws();
+      const { startSet, endSet } = getActiveFilterSets();
+
+      const sLabel = startSet ? `Ini [${[...startSet].sort((a, b) => a - b).map(pad2).join(',')}]` : 'Ini [Todas]';
+      const eLabel = endSet ? `Fim [${[...endSet].sort((a, b) => a - b).map(pad2).join(',')}]` : 'Fim [Todas]';
+      const filterDesc = (!startSet && !endSet) ? 'Filtro: Todos' : `${sLabel} · ${eLabel}`;
+
+      document.getElementById('header-dataset-badge').textContent = `${total} sorteios`;
+      document.getElementById('header-filter-badge').textContent = filterDesc;
+
+      const pct = total ? ((filtered.length / total) * 100).toFixed(1) : '0.0';
+      document.getElementById('filter-count-text').textContent = `${filtered.length} / ${total} (${pct}%)`;
+
+      const maxEnd = endSet ? Math.max(...endSet) : 25;
+      const minStart = startSet ? Math.min(...startSet) : 1;
+      document.getElementById('filter-universe-text').textContent = `${pad2(minStart)}..${pad2(maxEnd)}`;
+    }
+
+    // =======================================================================
+    // 7. ESTATÍSTICA & SIMULADOR FINANCEIRO / ROI
+    // =======================================================================
+    function renderStatistics() {
+      if (!draws.length) return;
+      const total = draws.length;
+      const filtered = getFilteredDraws();
+
+      const startCounts = {};
+      const endCounts = {};
+      const comboCounts = {};
+
+      draws.forEach(d => {
+        startCounts[d.start] = (startCounts[d.start] || 0) + 1;
+        endCounts[d.end] = (endCounts[d.end] || 0) + 1;
+        const key = `${pad2(d.start)} × ${pad2(d.end)}`;
+        comboCounts[key] = (comboCounts[key] || 0) + 1;
+      });
+
+      const startSorted = Object.entries(startCounts).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+      const endSorted = Object.entries(endCounts).sort((a, b) => b[1] - a[1] || b[0] - b[0]);
+      const comboSorted = Object.entries(comboCounts).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+      document.getElementById('stat-kpi-total').textContent = total;
+      document.getElementById('stat-kpi-filtered').textContent =
+        `Filtrados: ${filtered.length} (${((filtered.length / total) * 100).toFixed(1)}%)`;
+
+      if (startSorted.length) {
+        const [k, v] = startSorted[0];
+        document.getElementById('stat-kpi-start').textContent = `Dezena ${pad2(k)}`;
+        document.getElementById('stat-kpi-start-sub').textContent = `${v} ocorrências (${((v / total) * 100).toFixed(2)}%)`;
+      }
+
+      if (endSorted.length) {
+        const [k, v] = endSorted[0];
+        document.getElementById('stat-kpi-end').textContent = `Dezena ${pad2(k)}`;
+        document.getElementById('stat-kpi-end-sub').textContent = `${v} ocorrências (${((v / total) * 100).toFixed(2)}%)`;
+      }
+
+      if (comboSorted.length) {
+        const [k, v] = comboSorted[0];
+        document.getElementById('stat-kpi-combo').textContent = k;
+        document.getElementById('stat-kpi-combo-sub').textContent = `${v} ocorrências (${((v / total) * 100).toFixed(2)}%)`;
+      }
+
+      // Tabelas
+      document.getElementById('table-start-stats').innerHTML = Object.entries(startCounts)
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .map(([k, v]) => `
+          <div class="py-2 flex items-center justify-between">
+            <span class="font-bold text-white">Início ${pad2(k)}</span>
+            <span class="text-emerald-400">${v} <span class="text-gray-400">(${((v / total) * 100).toFixed(2)}%)</span></span>
+          </div>
+        `).join('');
+
+      document.getElementById('table-end-stats').innerHTML = Object.entries(endCounts)
+        .sort((a, b) => Number(b[0]) - Number(a[0]))
+        .map(([k, v]) => `
+          <div class="py-2 flex items-center justify-between">
+            <span class="font-bold text-white">Final ${pad2(k)}</span>
+            <span class="text-violet-400">${v} <span class="text-gray-400">(${((v / total) * 100).toFixed(2)}%)</span></span>
+          </div>
+        `).join('');
+
+      document.getElementById('table-combo-stats').innerHTML = comboSorted.map(([k, v]) => {
+        const [sPart, ePart] = k.split(' × ');
+        return `
+          <button onclick="applyPresetFilter('${sPart}', '${ePart}'); switchTab('compactacao');"
+            class="w-full py-2 flex items-center justify-between hover:bg-gray-900/70 px-2 rounded-lg text-left transition">
+            <span class="font-bold text-amber-300">${k}</span>
+            <span class="text-gray-200">${v} <span class="text-gray-400">(${((v / total) * 100).toFixed(2)}%)</span></span>
+          </button>
+        `;
+      }).join('');
+
+      // Gráficos
+      const sLabels = Object.keys(startCounts).sort((a, b) => Number(a) - Number(b)).map(n => `Ini ${pad2(n)}`);
+      const sData = Object.keys(startCounts).sort((a, b) => Number(a) - Number(b)).map(n => Number(((startCounts[n] / total) * 100).toFixed(2)));
+
+      const eLabels = Object.keys(endCounts).sort((a, b) => Number(a) - Number(b)).map(n => `Fim ${pad2(n)}`);
+      const eData = Object.keys(endCounts).sort((a, b) => Number(a) - Number(b)).map(n => Number(((endCounts[n] / total) * 100).toFixed(2)));
+
+      if (startChartInstance) startChartInstance.destroy();
+      startChartInstance = new Chart(document.getElementById('start-chart'), {
+        type: 'bar',
+        data: {
+          labels: sLabels,
+          datasets: [{
+            label: '% dos sorteios',
+            data: sData,
+            backgroundColor: 'rgba(16, 185, 129, 0.65)',
+            borderColor: 'rgb(16, 185, 129)',
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#9ca3af' }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#9ca3af' }, grid: { color: '#1e293b' } }
+          }
+        }
+      });
+
+      if (endChartInstance) endChartInstance.destroy();
+      endChartInstance = new Chart(document.getElementById('end-chart'), {
+        type: 'bar',
+        data: {
+          labels: eLabels,
+          datasets: [{
+            label: '% dos sorteios',
+            data: eData,
+            backgroundColor: 'rgba(139, 92, 246, 0.65)',
+            borderColor: 'rgb(139, 92, 246)',
+            borderWidth: 1,
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#9ca3af' }, grid: { color: '#1e293b' } },
+            y: { ticks: { color: '#9ca3af' }, grid: { color: '#1e293b' } }
+          }
+        }
+      });
+
+      renderSimRoiTable();
+    }
+
+    function renderSimRoiTable() {
+      if (!draws.length) return;
+      const n = draws.length;
+      const costPerDraw = Number(document.getElementById('sim-cost-input')?.value) || 1;
+      const payoutPerHit = Number(document.getElementById('sim-payout-input')?.value) || 555;
+      const totalCost = n * costPerDraw;
+
+      const endCounts = {};
+      draws.forEach(d => { endCounts[d.end] = (endCounts[d.end] || 0) + 1; });
+
+      const rowsHtml = Object.keys(endCounts).sort((a, b) => Number(b) - Number(a)).map(k => {
+        const hits = endCounts[k];
+        const gross = hits * payoutPerHit;
+        const net = gross - totalCost;
+        const roi = totalCost > 0 ? ((net / totalCost) * 100).toFixed(1) : '0.0';
+        return `
+          <tr class="border-b border-gray-800/70 hover:bg-gray-900/50">
+            <td class="py-2 px-3 font-bold text-violet-300">Final ${pad2(k)}</td>
+            <td class="py-2 px-3">${hits} / ${n} (${((hits / n) * 100).toFixed(2)}%)</td>
+            <td class="py-2 px-3 text-gray-300">R$ ${totalCost.toFixed(2)}</td>
+            <td class="py-2 px-3 text-emerald-400">R$ ${gross.toFixed(2)}</td>
+            <td class="py-2 px-3 font-bold ${net >= 0 ? 'text-emerald-400' : 'text-rose-400'}">R$ ${net.toFixed(2)}</td>
+            <td class="py-2 px-3 ${net >= 0 ? 'text-emerald-300' : 'text-rose-400'}">${roi}%</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('sim-roi-table').innerHTML = `
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-gray-800 text-gray-400">
+              <th class="py-2 px-3">Faixa</th>
+              <th class="py-2 px-3">Acertos</th>
+              <th class="py-2 px-3">Custo (${n} conc)</th>
+              <th class="py-2 px-3">Receita Bruta</th>
+              <th class="py-2 px-3">Lucro Líquido</th>
+              <th class="py-2 px-3">ROI</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      `;
+    }
+
+    // =======================================================================
+    // 8. SUGESTÃO DE RANGES & MOTOR DE COMPACTAÇÃO (100% 15 PONTOS)
+    // =======================================================================
+    function renderSuggestedRanges() {
+      if (!draws.length) return;
+      const total = draws.length;
+      const endCounts = {};
+      const startCounts = {};
+      draws.forEach(d => {
+        endCounts[d.end] = (endCounts[d.end] || 0) + 1;
+        startCounts[d.start] = (startCounts[d.start] || 0) + 1;
+      });
+
+      const topEnds = Object.entries(endCounts).sort((a, b) => b[1] - a[1]).slice(0, 2).map(x => pad2(x[0])).join(',');
+      const midEnds = ['22', '23', '24'].filter(x => endCounts[Number(x)]).join(',');
+      const lowStarts = ['03', '04'].filter(x => startCounts[Number(x)]).join(',');
+
+      const cards = [
+        {
+          title: 'Regime Principal (Finais Líderes)',
+          desc: `Concentra os finais de maior densidade (${topEnds || '25,24'}).`,
+          start: '',
+          end: topEnds || '25,24'
+        },
+        {
+          title: 'Compactação Intermediária (Final 22–24)',
+          desc: 'Corta o final 25 e abre janelas de união de 19 dezenas entre concursos.',
+          start: '',
+          end: midEnds || '22,23,24'
+        },
+        {
+          title: 'Corte Cirúrgico de Cauda',
+          desc: `Inícios ${lowStarts || '03,04'} combinados com finais ${midEnds || '22,23,24'}.`,
+          start: lowStarts || '03,04',
+          end: midEnds || '22,23,24'
+        }
+      ];
+
+      document.getElementById('suggested-ranges-grid').innerHTML = cards.map(c => {
+        const cnt = draws.filter(d => {
+          const sOk = !c.start || c.start.split(',').includes(pad2(d.start));
+          const eOk = !c.end || c.end.split(',').includes(pad2(d.end));
+          return sOk && eOk;
+        }).length;
+        const pct = ((cnt / total) * 100).toFixed(1);
+        return `
+          <div onclick="applyPresetFilter('${c.start}', '${c.end}'); runCompactionEngine(true);"
+            class="p-4 rounded-xl bg-[#080b12] border border-gray-800 hover:border-amber-400/60 cursor-pointer transition space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white">${c.title}</span>
+              <span class="text-amber-400 font-bold">${cnt} (${pct}%)</span>
+            </div>
+            <p class="text-gray-400 text-[11px]">${c.desc}</p>
+            <div class="text-[10px] text-emerald-400 pt-1">Clique para aplicar e compactar →</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function runCompactionEngine(syncAudit = true) {
+      renderSuggestedRanges();
+      if (!draws.length) return;
+
+      const ticketSize = Number(document.getElementById('ticket-size-select')?.value) || 19;
+      const scopeDraws = getFilteredDraws();
+
+      // Frequência das dezenas no recorte para completar volantes quando a união < ticketSize
+      const freqMap = Array(26).fill(0);
+      scopeDraws.forEach(d => d.nums.forEach(n => freqMap[n]++));
+      const rankedNums = Array.from({ length: 25 }, (_, i) => i + 1)
+        .sort((a, b) => freqMap[b] - freqMap[a] || a - b);
+
+      // 1. Encontrar clusters compactáveis (união <= ticketSize) de tamanho >= 2
+      const clusters = [];
+      const n = scopeDraws.length;
+      if (n >= 2) {
+        let current = [];
+        for (let i = 0; i < n; i++) {
+          for (let j = i + 1; j < n; j++) {
+            const uMask = (scopeDraws[i].mask | scopeDraws[j].mask) >>> 0;
+            if (popcount(uMask) <= ticketSize) {
+              current.push({ idxs: [i, j], mask: uMask });
+              clusters.push({ idxs: [i, j], mask: uMask });
+            }
+          }
+        }
+        while (current.length && current.length < 4000) {
+          const next = [];
+          for (const item of current) {
+            const last = item.idxs[item.idxs.length - 1];
+            for (let k = last + 1; k < n; k++) {
+              const u2 = (item.mask | scopeDraws[k].mask) >>> 0;
+              if (popcount(u2) <= ticketSize) {
+                const newIdxs = [...item.idxs, k];
+                const obj = { idxs: newIdxs, mask: u2 };
+                next.push(obj);
+                clusters.push(obj);
+              }
+            }
+          }
+          current = next;
+        }
+      }
+
+      // Filtrar clusters maximais
+      clusters.sort((a, b) => b.idxs.length - a.idxs.length);
+      const maximalClusters = [];
+      for (const c of clusters) {
+        const cSet = new Set(c.idxs);
+        const isSub = maximalClusters.some(m => c.idxs.every(x => m.idxs.includes(x)) && m.idxs.length > c.idxs.length);
+        if (!isSub) maximalClusters.push(c);
+      }
+
+      document.getElementById('compaction-clusters-list').innerHTML = maximalClusters.length
+        ? maximalClusters.slice(0, 24).map(c => {
+            const nums = maskToNums(c.mask);
+            const cIds = c.idxs.map(i => scopeDraws[i].id).join(', ');
+            return `
+              <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-violet-300">Compacta ${c.idxs.length} concursos (${nums.length} dez)</span>
+                  <span class="text-[10px] text-gray-400">[${cIds}]</span>
+                </div>
+                <div class="text-gray-200">${formatNums(nums)}</div>
+              </div>
+            `;
+          }).join('')
+        : `<p class="text-gray-500 col-span-2 py-4">Nenhum par de concursos com união ≤ ${ticketSize} dezenas neste recorte.</p>`;
+
+      // 2. Cobertura mínima de 15 pontos no escopo filtrado (guloso com refino)
+      const remaining = new Set(scopeDraws.map((_, idx) => idx));
+      const tickets = [];
+
+      while (remaining.size > 0) {
+        let bestMask = 0;
+        let bestCovered = [];
+
+        // Candidatos: prioriza clusters maximais que cobrem múltiplos restantes
+        for (const c of maximalClusters) {
+          const cov = c.idxs.filter(i => remaining.has(i));
+          if (cov.length > bestCovered.length) {
+            bestCovered = cov;
+            bestMask = c.mask;
+          }
+        }
+
+        // Se nenhum cluster cobrir mais de 1, escolhe o sorteio restante com maior interseção com clusters/frequência
+        if (!bestCovered.length) {
+          const firstIdx = remaining.values().next().value;
+          bestCovered = [firstIdx];
+          bestMask = scopeDraws[firstIdx].mask;
+        }
+
+        // Completa bestMask até ticketSize dezenas usando as mais frequentes no escopo
+        let finalMask = bestMask >>> 0;
+        for (const num of rankedNums) {
+          if (popcount(finalMask) >= ticketSize) break;
+          finalMask = (finalMask | (1 << (num - 1))) >>> 0;
+        }
+
+        // Verifica quais sorteios restantes ficam com 15 pontos neste bilhete final
+        const actualCovered = [...remaining].filter(idx => popcount(finalMask & scopeDraws[idx].mask) === 15);
+        actualCovered.forEach(idx => remaining.delete(idx));
+
+        tickets.push({
+          label: `J${pad2(tickets.length + 1)}`,
+          nums: maskToNums(finalMask),
+          mask: finalMask,
+          coveredDraws: actualCovered.map(idx => scopeDraws[idx].id)
+        });
+      }
+
+      generatedTickets = tickets;
+
+      const ratio = tickets.length ? (scopeDraws.length / tickets.length).toFixed(2) : '0.00';
+      document.getElementById('compaction-kpis').innerHTML = `
+        <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800">
+          <div class="text-gray-400 text-[11px]">SORTEIOS NO ESCOPO</div>
+          <div class="text-lg font-extrabold text-white mt-0.5">${scopeDraws.length}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800">
+          <div class="text-gray-400 text-[11px]">VOLANTES GERADOS (${ticketSize}D)</div>
+          <div class="text-lg font-extrabold text-emerald-400 mt-0.5">${tickets.length}</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800">
+          <div class="text-gray-400 text-[11px]">COBERTURA 15 PTS</div>
+          <div class="text-lg font-extrabold text-emerald-400 mt-0.5">100.0%</div>
+        </div>
+        <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800">
+          <div class="text-gray-400 text-[11px]">RATIO SORTEIO/JOGO</div>
+          <div class="text-lg font-extrabold text-amber-400 mt-0.5">${ratio} : 1</div>
+        </div>
+      `;
+
+      document.getElementById('compaction-tickets-list').innerHTML = tickets.map(t => `
+        <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-bold text-emerald-400 mr-2">${t.label}:</span>
+            <span class="text-white">${formatNums(t.nums)}</span>
+          </div>
+          <span class="text-[11px] text-gray-400">15 pts em ${t.coveredDraws.length} conc. [${t.coveredDraws.join(', ')}]</span>
+        </div>
+      `).join('');
+
+      if (syncAudit) {
+        syncAuditFromCompaction(false);
+      }
+    }
+
+    function exportTicketsTxt() {
+      if (!generatedTickets.length) return;
+      const content = generatedTickets.map(t => formatNums(t.nums)).join('\n');
+      triggerFileDownload('volantes_compactados.txt', content);
+      showToast('Volantes exportados em volantes_compactados.txt!');
+    }
+
+    function goToConferenciaWithTickets() {
+      syncAuditFromCompaction(false);
+      switchTab('conferencia');
+    }
+
+    // =======================================================================
+    // 9. CONFERÊNCIA JOGOS × SORTEIOS, SUBPAINEL E MATRIZ COM SCROLL
+    // =======================================================================
+    function syncAuditFromCompaction(notify = false) {
+      auditTickets = generatedTickets.map(t => ({ ...t }));
+      const auditBox = document.getElementById('audit-custom-games');
+      if (auditBox) {
+        auditBox.value = auditTickets.map(t => formatNums(t.nums)).join('\n');
+      }
+      const tripleBox = document.getElementById('triple-picks-editor');
+      if (tripleBox) {
+        tripleBox.value = auditTickets.map(t => formatNums(t.nums)).join('\n');
+      }
+      renderAuditMatrix();
+      renderTriplePanel();
+      if (notify) showToast('Jogos sincronizados com a compactação!');
+    }
+
+    function applyCustomAuditGames() {
+      const raw = document.getElementById('audit-custom-games').value || '';
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      lines.forEach(line => {
+        const nums = [...new Set(
+          line.replace(/[^\d]+/g, ' ').trim().split(/\s+/).map(Number).filter(n => n >= 1 && n <= 25)
+        )].sort((a, b) => a - b);
+        if (nums.length >= 15 && nums.length <= 20) {
+          parsed.push({
+            label: `J${pad2(parsed.length + 1)}`,
+            nums,
+            mask: numsToMask(nums)
+          });
+        }
+      });
+
+      if (!parsed.length) {
+        showToast('Informe pelo menos um jogo válido (15 a 20 dezenas).', 'error');
+        return;
+      }
+
+      auditTickets = parsed;
+      const tripleBox = document.getElementById('triple-picks-editor');
+      if (tripleBox) tripleBox.value = parsed.map(t => formatNums(t.nums)).join('\n');
+      renderAuditMatrix();
+      renderTriplePanel();
+      showToast(`${parsed.length} jogos aplicados à conferência!`);
+    }
+
+    function setAuditRowMode(mode) {
+      auditRowMode = mode;
+      const bF = document.getElementById('audit-mode-filtered');
+      const bG = document.getElementById('audit-mode-global');
+      if (mode === 'filtered') {
+        bF.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold';
+        bG.className = 'px-2.5 py-1 rounded-lg text-gray-400 hover:text-white';
+      } else {
+        bG.className = 'px-2.5 py-1 rounded-lg bg-violet-600 text-white font-semibold';
+        bF.className = 'px-2.5 py-1 rounded-lg text-gray-400 hover:text-white';
+      }
+      renderAuditMatrix();
+    }
+
+    function setAuditSubpanelScope(scope) {
+      auditSubpanelScope = scope;
+      const bF = document.getElementById('subpanel-scope-filtered');
+      const bG = document.getElementById('subpanel-scope-global');
+      if (scope === 'filtered') {
+        bF.className = 'px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold transition';
+        bG.className = 'px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition';
+      } else {
+        bG.className = 'px-3 py-1 rounded-lg bg-violet-600 text-white font-semibold transition';
+        bF.className = 'px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition';
+      }
+      renderAuditSubpanel();
+    }
+
+    function setPerfViewMode(mode) {
+      gamePerfViewMode = mode;
+      const bGrid = document.getElementById('perf-mode-grid');
+      const bStrip = document.getElementById('perf-mode-strip');
+      if (mode === 'grid') {
+        bGrid.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold';
+        bStrip.className = 'px-2.5 py-1 rounded-lg bg-gray-800 text-gray-300 text-[11px]';
+      } else {
+        bStrip.className = 'px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold';
+        bGrid.className = 'px-2.5 py-1 rounded-lg bg-gray-800 text-gray-300 text-[11px]';
+      }
+      renderAuditSubpanel();
+    }
+
+    function scrollMatrixBy(delta) {
+      const container = document.getElementById('matrix-scroll-container');
+      if (container) container.scrollLeft += delta;
+    }
+
+    function scrollToGameColumn(colIndex) {
+      const container = document.getElementById('matrix-scroll-container');
+      const th = document.getElementById(`matrix-th-game-${colIndex}`);
+      if (container && th) {
+        const leftPos = th.offsetLeft - 260;
+        container.scrollTo({ left: Math.max(0, leftPos), behavior: 'smooth' });
+      }
+    }
+
+    function renderAuditMatrix() {
+      if (!draws.length) return;
+      const filteredDraws = getFilteredDraws();
+      const filteredIds = new Set(filteredDraws.map(d => d.id));
+
+      // Cards comparativos (Filtrado vs Global - 15 pontos)
+      const fCov15 = filteredDraws.filter(d => auditTickets.some(t => popcount(t.mask & d.mask) === 15));
+      const fUncovered = filteredDraws.filter(d => !auditTickets.some(t => popcount(t.mask & d.mask) === 15));
+      const fPct = filteredDraws.length ? ((fCov15.length / filteredDraws.length) * 100).toFixed(1) : '0.0';
+      const is100 = filteredDraws.length > 0 && fUncovered.length === 0;
+
+      document.getElementById('audit-card-filtered').innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-emerald-400">ESCOPO FILTRADO (15 PONTOS)</span>
+          <span class="px-2 py-0.5 rounded text-[11px] font-extrabold ${is100 ? 'bg-emerald-500 text-gray-950' : 'bg-amber-500/20 text-amber-300'}">
+            ${is100 ? '100% COBERTO' : 'PARCIAL'}
+          </span>
+        </div>
+        <div class="text-2xl font-extrabold text-white">${fCov15.length} / ${filteredDraws.length} <span class="text-sm text-emerald-400">(${fPct}%)</span></div>
+        <p class="text-xs text-gray-400">
+          ${is100
+            ? 'Todos os concursos filtrados atingem 15 pontos em pelo menos um volante.'
+            : `Descobertos (${fUncovered.length}): ${fUncovered.slice(0, 8).map(d => d.id).join(', ')}${fUncovered.length > 8 ? '...' : ''}`}
+        </p>
+      `;
+
+      const gCov15 = draws.filter(d => auditTickets.some(t => popcount(t.mask & d.mask) === 15));
+      const gExtra15 = gCov15.filter(d => !filteredIds.has(d.id));
+      const gPct = draws.length ? ((gCov15.length / draws.length) * 100).toFixed(1) : '0.0';
+
+      document.getElementById('audit-card-global').innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-violet-400">ESCOPO GLOBAL (15 PONTOS)</span>
+          <span class="px-2 py-0.5 rounded text-[11px] bg-violet-500/20 text-violet-300">+${gExtra15.length} fora do filtro</span>
+        </div>
+        <div class="text-2xl font-extrabold text-white">${gCov15.length} / ${draws.length} <span class="text-sm text-violet-400">(${gPct}%)</span></div>
+        <p class="text-xs text-gray-400">
+          Cobertura total na base completa (${auditTickets.length} volantes ativos).
+        </p>
+      `;
+
+      // Barra de salto por blocos de 10 jogos
+      const jumpsBox = document.getElementById('matrix-block-jumps');
+      if (auditTickets.length > 0) {
+        const jumpButtons = [];
+        for (let i = 0; i < auditTickets.length; i += 10) {
+          const endIdx = Math.min(auditTickets.length - 1, i + 9);
+          jumpButtons.push(`
+            <button onclick="scrollToGameColumn(${i})"
+              class="px-2 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 border border-gray-700 text-gray-300 transition">
+              ${auditTickets[i].label}..${auditTickets[endIdx].label}
+            </button>
+          `);
+        }
+        jumpsBox.innerHTML = `<span class="text-gray-500">Blocos:</span>` + jumpButtons.join('');
+      } else {
+        jumpsBox.innerHTML = '';
+      }
+
+      // Renderização da Matriz Cruzada
+      const compact = document.getElementById('audit-compact-toggle')?.checked || false;
+      const only15 = document.getElementById('audit-only-15-toggle')?.checked || false;
+      const baseRows = auditRowMode === 'filtered' ? filteredDraws : draws;
+
+      const cellPad = compact ? 'px-2 py-1 text-[11px]' : 'px-3 py-2 text-xs';
+
+      document.getElementById('audit-matrix-thead').innerHTML = `
+        <tr>
+          <th class="sticky-col-1 ${cellPad} min-w-[92px]">Concurso</th>
+          <th class="sticky-col-2 ${cellPad} min-w-[80px]">Extremos</th>
+          <th class="sticky-col-3 ${cellPad} min-w-[96px]">15 Pts</th>
+          ${auditTickets.map((t, idx) => `
+            <th id="matrix-th-game-${idx}" onclick="inspectGameColumn(${idx})"
+              title="${formatNums(t.nums)}"
+              class="${cellPad} text-center cursor-pointer hover:text-emerald-400 min-w-[54px]">
+              ${t.label}
+            </th>
+          `).join('')}
+        </tr>
+      `;
+
+      const rowScores = baseRows.map(d => {
+        const scores = auditTickets.map(t => popcount(t.mask & d.mask));
+        const count15 = scores.filter(s => s === 15).length;
+        return { draw: d, scores, count15, isFiltered: filteredIds.has(d.id) };
+      });
+
+      const visibleRows = only15 ? rowScores.filter(r => r.count15 > 0) : rowScores;
+      const col15Counts = auditTickets.map((_, cIdx) => visibleRows.filter(r => r.scores[cIdx] === 15).length);
+
+      document.getElementById('audit-matrix-tbody').innerHTML = visibleRows.map(r => {
+        const badge = r.count15 > 0
+          ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">★ ${r.count15}×</span>`
+          : `<span class="text-gray-600">—</span>`;
+
+        return `
+          <tr class="hover:bg-gray-900/50">
+            <td onclick="inspectDrawRow('${r.draw.id}')" class="sticky-col-1 ${cellPad} font-bold text-white cursor-pointer hover:text-emerald-400">
+              ${r.draw.id} ${r.isFiltered ? '<span class="text-[10px] text-emerald-400">F</span>' : ''}
+            </td>
+            <td class="sticky-col-2 ${cellPad} text-gray-400">${pad2(r.draw.start)}..${pad2(r.draw.end)}</td>
+            <td class="sticky-col-3 ${cellPad}">${badge}</td>
+            ${r.scores.map((sc, cIdx) => {
+              let cls = 'text-gray-500';
+              if (sc === 15) cls = 'bg-emerald-500 text-gray-950 font-extrabold rounded';
+              else if (sc === 14) cls = 'text-amber-300 font-bold';
+              else if (sc === 13) cls = 'text-sky-300';
+              return `
+                <td onclick="inspectCell('${r.draw.id}', ${cIdx}, ${sc})"
+                  class="${cellPad} text-center cursor-pointer hover:ring-1 hover:ring-emerald-400">
+                  <span class="inline-block px-1.5 py-0.5 ${cls}">${sc}</span>
+                </td>
+              `;
+            }).join('')}
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('audit-matrix-tfoot').innerHTML = `
+        <tr>
+          <td colspan="3" class="sticky-col-1 ${cellPad} text-emerald-400">Total 15 Pts (Linhas Visíveis)</td>
+          ${col15Counts.map(c => `
+            <td class="${cellPad} text-center ${c > 0 ? 'text-emerald-400' : 'text-gray-600'}">${c}</td>
+          `).join('')}
+        </tr>
+      `;
+
+      renderAuditSubpanel();
+    }
+
+    function renderAuditSubpanel() {
+      const scopeDraws = auditSubpanelScope === 'filtered' ? getFilteredDraws() : draws;
+      const nDraws = scopeDraws.length;
+      const nGames = auditTickets.length;
+
+      document.getElementById('audit-subpanel-subtitle').textContent =
+        `${nDraws} sorteios no escopo × ${nGames} jogos gerados (${nDraws * nGames} apostas avaliadas).`;
+
+      if (!nDraws || !nGames) {
+        document.getElementById('audit-subpanel-kpis').innerHTML = '';
+        document.getElementById('audit-subpanel-dist').innerHTML = '';
+        document.getElementById('audit-per-game-cards').innerHTML = '';
+        return;
+      }
+
+      const dist = { 15: 0, 14: 0, 13: 0, 12: 0, 11: 0, below11: 0 };
+      const allScores = [];
+      const bestScoresPerDraw = [];
+      let drawsWith15 = 0;
+      let multi15Draws = 0;
+
+      const gameStats = auditTickets.map(t => ({
+        label: t.label,
+        nums: t.nums,
+        p15: 0,
+        p14: 0,
+        p13: 0,
+        p12: 0,
+        p11: 0,
+        min: 15,
+        max: 0,
+        sum: 0
+      }));
+
+      scopeDraws.forEach(d => {
+        let bestInDraw = 0;
+        let count15InDraw = 0;
+
+        auditTickets.forEach((t, gIdx) => {
+          const sc = popcount(t.mask & d.mask);
+          allScores.push(sc);
+          if (sc > bestInDraw) bestInDraw = sc;
+          if (sc === 15) {
+            dist[15]++;
+            count15InDraw++;
+            gameStats[gIdx].p15++;
+          } else if (sc === 14) {
+            dist[14]++;
+            gameStats[gIdx].p14++;
+          } else if (sc === 13) {
+            dist[13]++;
+            gameStats[gIdx].p13++;
+          } else if (sc === 12) {
+            dist[12]++;
+            gameStats[gIdx].p12++;
+          } else if (sc === 11) {
+            dist[11]++;
+            gameStats[gIdx].p11++;
+          } else {
+            dist.below11++;
+          }
+
+          if (sc < gameStats[gIdx].min) gameStats[gIdx].min = sc;
+          if (sc > gameStats[gIdx].max) gameStats[gIdx].max = sc;
+          gameStats[gIdx].sum += sc;
+        });
+
+        bestScoresPerDraw.push(bestInDraw);
+        if (count15InDraw > 0) drawsWith15++;
+        if (count15InDraw > 1) multi15Draws++;
+      });
+
+      const minBest = Math.min(...bestScoresPerDraw);
+      const maxBest = Math.max(...bestScoresPerDraw);
+      const avgBest = (bestScoresPerDraw.reduce((a, b) => a + b, 0) / nDraws).toFixed(2);
+
+      const minAll = Math.min(...allScores);
+      const maxAll = Math.max(...allScores);
+      const avgAll = (allScores.reduce((a, b) => a + b, 0) / allScores.length).toFixed(2);
+
+      const p15CountsPerGame = gameStats.map(g => g.p15);
+      const minG15 = Math.min(...p15CountsPerGame);
+      const maxG15 = Math.max(...p15CountsPerGame);
+      const avgG15 = (p15CountsPerGame.reduce((a, b) => a + b, 0) / nGames).toFixed(2);
+
+      const ratioSortPerGame = (nDraws / nGames).toFixed(2);
+      const hitRate15 = ((dist[15] / allScores.length) * 100).toFixed(2);
+
+      document.getElementById('audit-subpanel-kpis').innerHTML = `
+        <div class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 space-y-1">
+          <div class="text-[11px] text-gray-400">RATIO DE COMPACTAÇÃO</div>
+          <div class="text-xl font-extrabold text-emerald-400">${ratioSortPerGame} : 1</div>
+          <div class="text-[11px] text-gray-400">${nDraws} sorteios p/ ${nGames} jogos · Taxa 15p: ${hitRate15}%</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 space-y-1">
+          <div class="text-[11px] text-gray-400">COBERTURA 15 PTS & REDUNDÂNCIA</div>
+          <div class="text-xl font-extrabold text-white">${drawsWith15} / ${nDraws} <span class="text-xs text-emerald-400">(${((drawsWith15 / nDraws) * 100).toFixed(1)}%)</span></div>
+          <div class="text-[11px] text-gray-400">Múltiplos 15p no mesmo sorteio: ${multi15Draws}</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 space-y-1">
+          <div class="text-[11px] text-gray-400">MIN / MAX / AVG (MELHOR JOGO)</div>
+          <div class="text-xl font-extrabold text-amber-400">${minBest} / ${maxBest} / ${avgBest}</div>
+          <div class="text-[11px] text-gray-400">Todas apostas: ${minAll} / ${maxAll} / ${avgAll}</div>
+        </div>
+        <div class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 space-y-1">
+          <div class="text-[11px] text-gray-400">15 PTS / JOGO (MIN / MAX / AVG)</div>
+          <div class="text-xl font-extrabold text-violet-400">${minG15} / ${maxG15} / ${avgG15}</div>
+          <div class="text-[11px] text-gray-400">Total de prêmios de 15 pts: ${dist[15]}</div>
+        </div>
+      `;
+
+      const totalBets = allScores.length;
+      const distItems = [
+        { label: '15 Pontos', val: dist[15], color: 'bg-emerald-500' },
+        { label: '14 Pontos', val: dist[14], color: 'bg-amber-400' },
+        { label: '13 Pontos', val: dist[13], color: 'bg-sky-400' },
+        { label: '12 Pontos', val: dist[12], color: 'bg-violet-400' },
+        { label: '11 Pontos', val: dist[11], color: 'bg-teal-400' },
+        { label: '< 11 Pts', val: dist.below11, color: 'bg-gray-600' }
+      ];
+
+      document.getElementById('audit-subpanel-dist').innerHTML = `
+        <div class="font-bold text-white mb-2">DISTRIBUIÇÃO (${totalBets} APOSTAS)</div>
+        ${distItems.map(item => {
+          const pct = totalBets ? ((item.val / totalBets) * 100).toFixed(1) : '0.0';
+          const barW = totalBets ? Math.max(2, (item.val / totalBets) * 100) : 0;
+          return `
+            <div class="space-y-1">
+              <div class="flex justify-between text-[11px]">
+                <span class="text-gray-300">${item.label}</span>
+                <span class="text-gray-400">${item.val} (${pct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-gray-900 overflow-hidden">
+                <div class="h-full ${item.color}" style="width: ${barW}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      `;
+
+      const filterSel = document.getElementById('perf-games-filter')?.value || 'all';
+      const filteredGameStats = gameStats.filter((g, idx) => {
+        if (filterSel === 'with15') return g.p15 > 0;
+        if (filterSel === 'no15') return g.p15 === 0;
+        return true;
+      });
+
+      document.getElementById('perf-games-title').textContent =
+        `DESEMPENHO POR VOLANTE (${filteredGameStats.length} de ${gameStats.length} jogos)`;
+
+      const cardsHtml = filteredGameStats.map(g => {
+        const origIdx = gameStats.findIndex(x => x.label === g.label);
+        const avg = (g.sum / nDraws).toFixed(2);
+        return `
+          <div onclick="scrollToGameColumn(${origIdx}); inspectGameColumn(${origIdx});"
+            class="p-3 rounded-xl bg-gray-900/90 hover:bg-gray-900 border border-gray-800 hover:border-emerald-500/40 cursor-pointer transition space-y-1.5 font-mono text-xs min-w-[165px]">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-white">${g.label}</span>
+              <span class="px-1.5 py-0.5 rounded text-[11px] font-extrabold ${g.p15 > 0 ? 'bg-emerald-500 text-gray-950' : 'bg-gray-800 text-gray-500'}">
+                15p: ${g.p15}×
+              </span>
+            </div>
+            <div class="text-[11px] text-gray-400 flex justify-between">
+              <span>14p: <b class="text-amber-300">${g.p14}</b></span>
+              <span>13p: <b class="text-sky-300">${g.p13}</b></span>
+              <span>12p: <b class="text-violet-300">${g.p12}</b></span>
+            </div>
+            <div class="text-[11px] text-gray-400 flex justify-between pt-0.5 border-t border-gray-800/80">
+              <span>Min/Max: ${g.min}/${g.max}</span>
+              <span>Avg: ${avg}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const perGameContainer = document.getElementById('audit-per-game-cards');
+      if (gamePerfViewMode === 'grid') {
+        perGameContainer.className = 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4 gap-2.5 max-h-72 overflow-y-auto pr-1';
+      } else {
+        perGameContainer.className = 'flex items-stretch gap-2.5 overflow-x-auto pb-2';
+      }
+      perGameContainer.innerHTML = cardsHtml;
+    }
+
+    function inspectDrawRow(drawId) {
+      const d = draws.find(x => x.id === drawId);
+      if (!d) return;
+      const hits15 = auditTickets.filter(t => popcount(t.mask & d.mask) === 15).map(t => t.label);
+      document.getElementById('audit-inspector-box').innerHTML = `
+        <span class="text-emerald-400 font-bold">Concurso ${d.id}</span> (${d.date}) ·
+        <span class="text-gray-200">${formatNums(d.nums)}</span> ·
+        <span class="text-amber-300">15 pts em: ${hits15.length ? hits15.join(', ') : 'Nenhum jogo'}</span>
+      `;
+    }
+
+    function inspectGameColumn(gameIdx) {
+      const t = auditTickets[gameIdx];
+      if (!t) return;
+      const scoped = auditRowMode === 'filtered' ? getFilteredDraws() : draws;
+      const c15 = scoped.filter(d => popcount(t.mask & d.mask) === 15).map(d => d.id);
+      document.getElementById('audit-inspector-box').innerHTML = `
+        <span class="text-violet-400 font-bold">${t.label} (${t.nums.length} dez):</span>
+        <span class="text-white">${formatNums(t.nums)}</span> ·
+        <span class="text-emerald-400">15 pts em ${c15.length} concursos: [${c15.join(', ')}]</span>
+      `;
+    }
+
+    function inspectCell(drawId, gameIdx, score) {
+      const d = draws.find(x => x.id === drawId);
+      const t = auditTickets[gameIdx];
+      if (!d || !t) return;
+      const drawSet = new Set(d.nums);
+      const matched = t.nums.filter(n => drawSet.has(n));
+      document.getElementById('audit-inspector-box').innerHTML = `
+        <span class="text-emerald-400 font-bold">Conc. ${d.id} × ${t.label}:</span>
+        <span class="text-amber-300 font-extrabold">${score} PONTOS</span> ·
+        <span class="text-gray-300">Acertos: ${formatNums(matched)}</span>
+      `;
+    }
+
+    function exportAuditCsv() {
+      const rows = auditRowMode === 'filtered' ? getFilteredDraws() : draws;
+      const header = ['Concurso', 'Data', 'Inicio', 'Final', 'Qtd_15Pts', ...auditTickets.map(t => t.label)].join(';');
+      const lines = rows.map(d => {
+        const scores = auditTickets.map(t => popcount(t.mask & d.mask));
+        const c15 = scores.filter(s => s === 15).length;
+        return [d.id, d.date, pad2(d.start), pad2(d.end), c15, ...scores].join(';');
+      });
+      triggerFileDownload('conferencia_jogos_sorteios.csv', [header, ...lines].join('\n'), 'text/csv;charset=utf-8');
+      showToast('CSV exportado com sucesso!');
+    }
+
+    // =======================================================================
+    // 10. MINERADOR DE BLOCOS (FIXAR / EXCLUIR)
+    // =======================================================================
+    function generateCombinations(arr, k) {
+      const res = [];
+      function helper(start, current) {
+        if (current.length === k) {
+          res.push([...current]);
+          return;
+        }
+        for (let i = start; i <= arr.length - (k - current.length); i++) {
+          current.push(arr[i]);
+          helper(i + 1, current);
+          current.pop();
+        }
+      }
+      helper(0, []);
+      return res;
+    }
+
+    function runBlockMiner() {
+      if (!draws.length) return;
+      const scopeDraws = getFilteredDraws();
+      const k = Number(document.getElementById('block-size-select')?.value) || 4;
+
+      document.getElementById('miner-scope-badge-1').textContent = `${scopeDraws.length} jogos`;
+      document.getElementById('miner-scope-badge-2').textContent = `${scopeDraws.length} jogos`;
+
+      const presentCounts = new Map();
+      const absentCounts = new Map();
+
+      // Para blocos de tamanho 3 ou 4 em bases moderadas, avalia todas as combinações; para 5 ou 6, avalia combinações presentes/ausentes relevantes
+      const allNums = Array.from({ length: 25 }, (_, i) => i + 1);
+
+      scopeDraws.forEach(d => {
+        const presentSet = new Set(d.nums);
+        const absentNums = allNums.filter(n => !presentSet.has(n));
+
+        if (k <= 4) {
+          generateCombinations(d.nums, k).forEach(comb => {
+            const key = comb.join('-');
+            presentCounts.set(key, (presentCounts.get(key) || 0) + 1);
+          });
+          generateCombinations(absentNums, k).forEach(comb => {
+            const key = comb.join('-');
+            absentCounts.set(key, (absentCounts.get(key) || 0) + 1);
+          });
+        } else {
+          // Para quinas/senas, avalia combinações dentro de cada sorteio e ausências
+          generateCombinations(d.nums, k).forEach(comb => {
+            const key = comb.join('-');
+            presentCounts.set(key, (presentCounts.get(key) || 0) + 1);
+          });
+          if (absentNums.length >= k) {
+            generateCombinations(absentNums, k).forEach(comb => {
+              const key = comb.join('-');
+              absentCounts.set(key, (absentCounts.get(key) || 0) + 1);
+            });
+          }
+        }
+      });
+
+      const topFix = [...presentCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 20);
+      const topExc = [...absentCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 20);
+      const n = scopeDraws.length || 1;
+
+      document.getElementById('blocks-fix-list').innerHTML = topFix.map(([key, cnt]) => {
+        const nums = key.split('-').map(Number);
+        const pct = ((cnt / n) * 100).toFixed(1);
+        return `
+          <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800 flex items-center justify-between gap-2 font-mono text-xs">
+            <div>
+              <div class="font-bold text-emerald-300">${formatNums(nums)}</div>
+              <div class="text-[11px] text-gray-400">Presente em ${cnt}/${n} (${pct}%)</div>
+            </div>
+            <button onclick="pinBlock('fix', [${nums.join(',')}])"
+              class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px]">
+              + Fixar
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('blocks-exclude-list').innerHTML = topExc.length
+        ? topExc.map(([key, cnt]) => {
+            const nums = key.split('-').map(Number);
+            const pct = ((cnt / n) * 100).toFixed(1);
+            return `
+              <div class="p-3 rounded-xl bg-[#080b12] border border-gray-800 flex items-center justify-between gap-2 font-mono text-xs">
+                <div>
+                  <div class="font-bold text-rose-300">${formatNums(nums)}</div>
+                  <div class="text-[11px] text-gray-400">Ausente junto em ${cnt}/${n} (${pct}%)</div>
+                </div>
+                <button onclick="pinBlock('exc', [${nums.join(',')}])"
+                  class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 text-[11px]">
+                  + Excluir
+                </button>
+              </div>
+            `;
+          }).join('')
+        : `<p class="text-xs text-gray-500 font-mono">Sem blocos de ausência para este tamanho neste recorte.</p>`;
+
+      updatePinnedDisplay();
+    }
+
+    function pinBlock(type, nums) {
+      if (type === 'fix') {
+        nums.forEach(n => {
+          pinnedFix.add(n);
+          pinnedExclude.delete(n);
+        });
+      } else {
+        nums.forEach(n => {
+          pinnedExclude.add(n);
+          pinnedFix.delete(n);
+        });
+      }
+      updatePinnedDisplay();
+      showToast(`Bloco ${formatNums(nums)} marcado para ${type === 'fix' ? 'FIXAR' : 'EXCLUIR'}.`);
+    }
+
+    function clearPinned(type) {
+      if (type === 'fix') pinnedFix.clear();
+      else pinnedExclude.clear();
+      updatePinnedDisplay();
+    }
+
+    function updatePinnedDisplay() {
+      const fixArr = [...pinnedFix].sort((a, b) => a - b);
+      const excArr = [...pinnedExclude].sort((a, b) => a - b);
+      document.getElementById('pinned-fix-display').textContent = fixArr.length ? formatNums(fixArr) : 'Nenhuma';
+      document.getElementById('pinned-exc-display').textContent = excArr.length ? formatNums(excArr) : 'Nenhuma';
+    }
+
+    // =======================================================================
+    // 11. PAINEL TRIPLO FULL HD (1-SORTEIOS · 2-PALPITES · 3-APURAÇÃO + POPUP)
+    // =======================================================================
+    function setTripleScope(scope) {
+      tripleScope = scope;
+      const btnF = document.getElementById('triple-scope-filtered');
+      const btnG = document.getElementById('triple-scope-global');
+      if (scope === 'filtered') {
+        btnF.className = 'px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold transition';
+        btnG.className = 'px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition';
+      } else {
+        btnG.className = 'px-3 py-1 rounded-lg bg-violet-600 text-white font-semibold transition';
+        btnF.className = 'px-3 py-1 rounded-lg text-gray-400 hover:text-white font-medium transition';
+      }
+      renderTriplePanel();
+    }
+
+    function syncTripleEditorIfEmpty() {
+      const editor = document.getElementById('triple-picks-editor');
+      if (editor && !editor.value.trim() && auditTickets.length) {
+        editor.value = auditTickets.map(t => formatNums(t.nums)).join('\n');
+      }
+    }
+
+    function syncTripleFromCompaction() {
+      syncAuditFromCompaction(true);
+    }
+
+    function applyTriplePicksTextarea() {
+      const raw = document.getElementById('triple-picks-editor').value;
+      const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+
+      lines.forEach(line => {
+        const nums = [...new Set(
+          line.replace(/[^\d]+/g, ' ').trim().split(/\s+/).map(Number).filter(n => n >= 1 && n <= 25)
+        )].sort((a, b) => a - b);
+        if (nums.length >= 15 && nums.length <= 20) {
+          parsed.push({
+            label: `J${pad2(parsed.length + 1)}`,
+            nums,
+            mask: numsToMask(nums)
+          });
+        }
+      });
+
+      if (!parsed.length) {
+        showToast('Informe palpites válidos (15 a 20 dezenas por linha).', 'error');
+        return;
+      }
+
+      auditTickets = parsed;
+      const auditCustom = document.getElementById('audit-custom-games');
+      if (auditCustom) auditCustom.value = parsed.map(t => formatNums(t.nums)).join('\n');
+      renderAuditMatrix();
+      renderTriplePanel();
+      showToast(`${parsed.length} palpites aplicados!`);
+    }
+
+    function renderTriplePanel() {
+      if (!draws.length) return;
+
+      const filtered = getFilteredDraws();
+      const filteredIds = new Set(filtered.map(d => d.id));
+      const scopeDraws = tripleScope === 'filtered' ? filtered : draws;
+
+      const searchTerm = (document.getElementById('triple-draw-search')?.value || '').trim();
+      const visibleDraws = searchTerm
+        ? scopeDraws.filter(d => String(d.id).includes(searchTerm) || d.date.includes(searchTerm))
+        : scopeDraws;
+
+      // 1. Painel Sorteios
+      document.getElementById('triple-draws-meta').textContent =
+        `${visibleDraws.length} de ${scopeDraws.length} concursos (${tripleScope === 'filtered' ? 'Filtrado' : 'Global'})`;
+
+      document.getElementById('triple-draws-list').innerHTML = visibleDraws.length
+        ? visibleDraws.map(d => {
+            const isF = filteredIds.has(d.id);
+            return `
+              <div onclick="openTripleDrawModal('${d.id}')"
+                class="p-2.5 rounded-xl bg-gray-900/85 hover:bg-gray-900 border border-gray-800 hover:border-emerald-500/40 cursor-pointer transition space-y-1.5">
+                <div class="flex items-center justify-between text-[11px] font-mono">
+                  <span class="font-bold text-white">#${d.id} <span class="text-gray-500 font-normal">${d.date}</span></span>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] ${isF ? 'bg-emerald-500/15 text-emerald-400' : 'bg-gray-800 text-gray-500'}">
+                    ${pad2(d.start)}..${pad2(d.end)}
+                  </span>
+                </div>
+                <div class="font-mono text-[11px] 2xl:text-xs text-gray-300 tracking-wide">${formatNums(d.nums)}</div>
+              </div>
+            `;
+          }).join('')
+        : `<p class="text-xs text-gray-500 py-8 text-center font-mono">Nenhum concurso encontrado.</p>`;
+
+      // 2. Painel Palpites
+      document.getElementById('triple-picks-meta').textContent = `${auditTickets.length} palpites ativos`;
+
+      const pickStats = auditTickets.map(t => {
+        let p15 = 0;
+        let p14 = 0;
+        scopeDraws.forEach(d => {
+          const s = popcount(t.mask & d.mask);
+          if (s === 15) p15++;
+          else if (s === 14) p14++;
+        });
+        return { ...t, p15, p14 };
+      });
+
+      document.getElementById('triple-picks-list').innerHTML = pickStats.length
+        ? pickStats.map(p => `
+            <div class="p-2.5 rounded-xl bg-gray-900/85 border border-gray-800 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-mono">
+                <span class="font-bold text-violet-300">${p.label} <span class="text-gray-500 font-normal">(${p.nums.length} dez)</span></span>
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-bold">15p: ${p.p15}</span>
+                  <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">14p: ${p.p14}</span>
+                </div>
+              </div>
+              <div class="font-mono text-[11px] 2xl:text-xs text-white bg-[#080b12] px-2.5 py-1.5 rounded-lg border border-gray-800/80">
+                ${formatNums(p.nums)}
+              </div>
+            </div>
+          `).join('')
+        : `<p class="text-xs text-gray-500 py-8 text-center font-mono">Nenhum palpite cadastrado.</p>`;
+
+      // 3. Painel Apuração por Concurso (Resumo 15 e 14 pontos + clique abre popup)
+      const onlyHits = document.getElementById('triple-only-hits-toggle')?.checked || false;
+      let grand15 = 0;
+      let grand14 = 0;
+
+      const auditRows = visibleDraws.map(d => {
+        const hits15Games = [];
+        const hits14Games = [];
+        auditTickets.forEach(t => {
+          const s = popcount(t.mask & d.mask);
+          if (s === 15) hits15Games.push(t.label);
+          else if (s === 14) hits14Games.push(t.label);
+        });
+        grand15 += hits15Games.length;
+        grand14 += hits14Games.length;
+        return { draw: d, hits15Games, hits14Games };
+      });
+
+      document.getElementById('triple-total-15').textContent = grand15;
+      document.getElementById('triple-total-14').textContent = grand14;
+      document.getElementById('triple-audit-meta').textContent = `${auditRows.length} concursos · Clique p/ detalhes`;
+
+      const filteredAuditRows = onlyHits
+        ? auditRows.filter(r => r.hits15Games.length > 0 || r.hits14Games.length > 0)
+        : auditRows;
+
+      document.getElementById('triple-audit-list').innerHTML = filteredAuditRows.length
+        ? filteredAuditRows.map(r => {
+            const c15 = r.hits15Games.length;
+            const c14 = r.hits14Games.length;
+            const highlight = c15 > 0
+              ? 'border-emerald-500/50 bg-emerald-950/20 hover:bg-emerald-950/35'
+              : (c14 > 0 ? 'border-amber-500/40 bg-amber-950/15 hover:bg-amber-950/25' : 'border-gray-800 bg-gray-900/80 hover:bg-gray-900');
+
+            return `
+              <button onclick="openTripleDrawModal('${r.draw.id}')"
+                class="w-full p-2.5 rounded-xl border ${highlight} text-left font-mono transition flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs 2xl:text-sm font-bold text-white">Conc. ${r.draw.id}</div>
+                  <div class="text-[10px] text-gray-400">${r.draw.date} · ${pad2(r.draw.start)}..${pad2(r.draw.end)}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="px-2 py-1 rounded-lg text-xs font-extrabold ${c15 > 0 ? 'bg-emerald-500 text-gray-950' : 'bg-gray-800 text-gray-500'}">
+                    15 pts: ${c15}
+                  </span>
+                  <span class="px-2 py-1 rounded-lg text-xs font-extrabold ${c14 > 0 ? 'bg-amber-400 text-gray-950' : 'bg-gray-800 text-gray-500'}">
+                    14 pts: ${c14}
+                  </span>
+                  <span class="text-gray-400 text-xs">›</span>
+                </div>
+              </button>
+            `;
+          }).join('')
+        : `<p class="text-xs text-gray-500 py-8 text-center font-mono">Nenhum concurso com 15 ou 14 pontos neste recorte.</p>`;
+    }
+
+    function openTripleDrawModal(drawId) {
+      const d = draws.find(x => String(x.id) === String(drawId));
+      if (!d) return;
+
+      const drawSet = new Set(d.nums);
+      const modal = document.getElementById('triple-detail-modal');
+      const title = document.getElementById('triple-modal-title');
+      const body = document.getElementById('triple-modal-body');
+
+      const evaluated = auditTickets.map(t => {
+        const matched = t.nums.filter(n => drawSet.has(n));
+        const missed = t.nums.filter(n => !drawSet.has(n));
+        return {
+          ...t,
+          score: matched.length,
+          matched,
+          missed
+        };
+      });
+
+      const list15 = evaluated.filter(e => e.score === 15);
+      const list14 = evaluated.filter(e => e.score === 14);
+      const listOthers = evaluated.filter(e => e.score < 14).sort((a, b) => b.score - a.score);
+
+      title.textContent = `Concurso #${d.id} (${d.date}) — 15 Pts: ${list15.length} | 14 Pts: ${list14.length}`;
+
+      const renderPickDetailCard = (item, badgeClass) => `
+        <div class="p-3 rounded-xl bg-gray-900/90 border border-gray-800 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-white">${item.label} (${item.nums.length} dezenas)</span>
+            <span class="px-2 py-0.5 rounded text-xs font-extrabold ${badgeClass}">${item.score} PONTOS</span>
+          </div>
+          <div class="text-[11px] text-gray-300"><span class="text-gray-400">Palpite:</span> ${formatNums(item.nums)}</div>
+          <div class="text-[11px] text-emerald-400"><span class="text-gray-400">Acertos (${item.matched.length}):</span> ${formatNums(item.matched)}</div>
+          ${item.missed.length ? `<div class="text-[11px] text-rose-400"><span class="text-gray-400">Fora (${item.missed.length}):</span> ${formatNums(item.missed)}</div>` : ''}
+        </div>
+      `;
+
+      body.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-[#080b12] border border-gray-800 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] text-gray-400">
+            <span>DEZENAS OFICIAIS SORTEADAS</span>
+            <span>Início <b class="text-emerald-400">${pad2(d.start)}</b> · Final <b class="text-violet-400">${pad2(d.end)}</b></span>
+          </div>
+          <div class="text-sm font-bold text-white tracking-wider">${formatNums(d.nums)}</div>
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-emerald-400 uppercase">Palpites com 15 Pontos (${list15.length})</h4>
+          ${list15.length ? list15.map(i => renderPickDetailCard(i, 'bg-emerald-500 text-gray-950')).join('') : '<p class="text-gray-500">Nenhum palpite atingiu 15 pontos neste concurso.</p>'}
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-amber-400 uppercase">Palpites com 14 Pontos (${list14.length})</h4>
+          ${list14.length ? list14.map(i => renderPickDetailCard(i, 'bg-amber-400 text-gray-950')).join('') : '<p class="text-gray-500">Nenhum palpite atingiu 14 pontos neste concurso.</p>'}
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-gray-400 uppercase">Demais Palpites (${listOthers.length})</h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            ${listOthers.map(i => `
+              <div class="p-2.5 rounded-xl bg-gray-900/60 border border-gray-800/80 flex items-center justify-between">
+                <span class="text-gray-200 font-bold">${i.label}</span>
+                <span class="text-gray-400">${i.score} pts</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+
+      modal.classList.remove('hidden');
+    }
+
+    function closeTripleModal() {
+      document.getElementById('triple-detail-modal').classList.add('hidden');
+    }
+
+    function closeTripleModalOnBackdrop(event) {
+      if (event.target.id === 'triple-detail-modal') {
+        closeTripleModal();
+      }
+    }
+
+    // =======================================================================
+    // 12. INICIALIZAÇÃO
+    // =======================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) {
+        lucide.createIcons();
+      }
+      document.getElementById('raw-data-input').value = SAMPLE_LOTOFACIL_TXT;
+      parseAndLoadData(false);
+    });
+  </script>
+</body>
+</html>

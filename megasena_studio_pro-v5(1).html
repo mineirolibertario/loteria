@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mega-Sena Studio Pro — Gerador & Apurador</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        slate: { 850: '#151e2e', 950: '#0a0f1a' }
+      }
+    }
+  }
+}
+</script>
+<style>
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #0f172a; }
+  ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  .tab-active { background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: #fff; font-weight: 700; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35); }
+  .ball { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 9999px; font-size: 12px; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+  #fireworksCanvas { position: fixed; inset: 0; pointer-events: none; z-index: 9999; }
+</style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-emerald-500 selection:text-white">
+<canvas id="fireworksCanvas"></canvas>
+
+<!-- HEADER FULLHD -->
+<header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur">
+  <div class="max-w-[1860px] mx-auto px-6 py-3 flex flex-wrap items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 flex items-center justify-center shadow-lg shadow-emerald-950">
+        <i class="fa-solid fa-clover text-white text-xl"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-extrabold tracking-tight text-white flex items-center gap-2">
+          MEGA-SENA STUDIO PRO
+          <span class="text-[11px] uppercase px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold">01–60 • FullHD</span>
+        </h1>
+        <p class="text-xs text-slate-400">Base histórica, gerador de falhas (20–45), gerador premiador (10–25) e apurador multi-concurso</p>
+      </div>
+    </div>
+
+    <nav class="flex items-center gap-2 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+      <button type="button" onclick="switchTab('tab-base')" id="btn-tab-base" class="tab-btn px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-2">
+        <i class="fa-solid fa-database"></i> 1. Base de Sorteios <span id="badge-draws" class="px-1.5 py-0.5 bg-slate-800 text-emerald-400 rounded text-[11px]">87</span>
+      </button>
+      <button type="button" onclick="switchTab('tab-falhas')" id="btn-tab-falhas" class="tab-btn px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-2">
+        <i class="fa-solid fa-ban"></i> 2. Gerador de Falhas (20–45)
+      </button>
+      <button type="button" onclick="switchTab('tab-jogos')" id="btn-tab-jogos" class="tab-btn tab-active px-4 py-2 rounded-lg text-xs font-semibold transition flex items-center gap-2">
+        <i class="fa-solid fa-trophy"></i> 3. Gerador Premiador (15–35)
+      </button>
+      <button type="button" onclick="switchTab('tab-apurador')" id="btn-tab-apurador" class="tab-btn px-4 py-2 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-2">
+        <i class="fa-solid fa-magnifying-glass-chart"></i> 4. Apurador Integrado
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-3">
+      <button type="button" onclick="toggleFireworks()" id="btn-fw" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-amber-400 flex items-center gap-1.5 transition" title="Ativar/Desativar Fireworks em 100% acerto ou 100% falha">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Fireworks: <span id="fw-state">ON</span>
+      </button>
+      <button type="button" onclick="launchFireworks(3)" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition" title="Testar Fireworks">
+        <i class="fa-solid fa-fire"></i>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1860px] mx-auto px-6 py-5">
+
+  <!-- ==================== TAB 1: BASE DE SORTEIOS ==================== -->
+  <section id="tab-base" class="tab-pane hidden space-y-5">
+    <div class="grid grid-cols-12 gap-5">
+      <div class="col-span-12 lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base font-bold text-white flex items-center gap-2"><i class="fa-solid fa-paste text-emerald-400"></i> Inserir / Editar Sorteios (Formato Tabulado / Caixa)</h2>
+            <p class="text-xs text-slate-400">Cole linhas no formato: <code class="text-emerald-300">3086 &nbsp; 15/11/2026 &nbsp; 03 20 35 38 43 46 &nbsp; Clique aqui</code></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="restoreDefaultBase()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 border border-slate-700">
+              <i class="fa-solid fa-rotate-left"></i> Restaurar 3000–3086
+            </button>
+            <button type="button" onclick="parseAndSaveDraws()" class="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow">
+              <i class="fa-solid fa-check"></i> Carregar & Processar Base
+            </button>
+          </div>
+        </div>
+        <textarea id="rawDrawsInput" rows="20" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500 leading-relaxed"></textarea>
+        <div id="base-status" class="mt-2 text-xs text-emerald-400 font-medium"></div>
+      </div>
+
+      <div class="col-span-12 lg:col-span-5 space-y-5">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <h3 class="text-sm font-bold text-white mb-3 flex items-center gap-2"><i class="fa-solid fa-chart-simple text-cyan-400"></i> Estatística da Amostra Base</h3>
+          <div class="grid grid-cols-3 gap-3 mb-4">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400 uppercase">Concursos Válidos</div>
+              <div id="stat-total-draws" class="text-xl font-extrabold text-white mt-0.5">87</div>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400 uppercase">Faixa</div>
+              <div id="stat-range-draws" class="text-xl font-extrabold text-emerald-400 mt-0.5">3000–3086</div>
+            </div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+              <div class="text-[11px] text-slate-400 uppercase">Dezenas / Sorteio</div>
+              <div class="text-xl font-extrabold text-cyan-400 mt-0.5">06 (01–60)</div>
+            </div>
+          </div>
+          <h4 class="text-xs font-bold text-slate-300 uppercase mb-2">Mapa de Frequência & Ausência (01 a 60)</h4>
+          <div id="freq-heatmap" class="grid grid-cols-10 gap-1.5"></div>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mt-3">
+            <span><span class="inline-block w-2.5 h-2.5 rounded bg-rose-500/40 border border-rose-500 mr-1"></span>Mais ausentes (boas p/ falha)</span>
+            <span><span class="inline-block w-2.5 h-2.5 rounded bg-emerald-500/40 border border-emerald-500 mr-1"></span>Mais sorteadas (boas p/ jogo)</span>
+          </div>
+
+          <h4 class="text-xs font-bold text-slate-300 uppercase mt-5 mb-2">Agrupamento por Dígitos Finais (0 a 9)</h4>
+          <div id="ending-summary-grid" class="grid grid-cols-5 gap-1.5"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 2: GERADOR DE FALHAS (20-45) ==================== -->
+  <section id="tab-falhas" class="tab-pane hidden space-y-5">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="grid grid-cols-12 gap-4 items-end">
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Dezenas p/ Excluir (20–45)</label>
+          <input type="number" id="fail-size" value="25" min="20" max="45" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+        </div>
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Qtd. de Blocos de Falha</label>
+          <input type="number" id="fail-qty" value="30" min="1" max="200" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+        </div>
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Mín. Concursos 0 Acertos</label>
+          <input type="number" id="fail-min-zero" value="3" min="1" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+        </div>
+        <div class="col-span-6 md:col-span-3">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Critério de Otimização</label>
+          <select id="fail-mode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="zero_max">Maximizar 100% Falha (0 Acertos / Sena no Espelho)</option>
+            <option value="zero_plus_one">Maximizar 0 + 1 Acerto (Sena + Quina no Espelho)</option>
+            <option value="varied_20_45">Variar Tamanho Aleatoriamente (20 a 45 dezenas)</option>
+          </select>
+        </div>
+        <div class="col-span-12 md:col-span-3 flex gap-2">
+          <button type="button" onclick="generateFailures()" class="flex-1 py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white shadow-lg shadow-rose-950/50 transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-bolt"></i> Gerar Falhas
+          </button>
+          <button type="button" onclick="copyAllFailures()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition" title="Copiar todas as falhas">
+            <i class="fa-regular fa-copy"></i> Falhas
+          </button>
+          <button type="button" onclick="copyAllFailMirrors()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-emerald-300 transition" title="Copiar todos os espelhos (01-60 exceto falhas)">
+            <i class="fa-solid fa-clone"></i> Espelhos
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Resumo Falhas -->
+    <div id="fail-summary-bar" class="hidden grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Blocos Gerados</div>
+        <div id="fs-count" class="text-xl font-extrabold text-white mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Total 0 Acertos (Sena Espelho)</div>
+        <div id="fs-zeros" class="text-xl font-extrabold text-emerald-400 mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Total 1 Acerto (Quina Espelho)</div>
+        <div id="fs-ones" class="text-xl font-extrabold text-cyan-400 mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Média 0 Acertos / Bloco</div>
+        <div id="fs-ratio" class="text-xl font-extrabold text-amber-400 mt-0.5">0.00</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Melhor Bloco (0 Acertos)</div>
+        <div id="fs-best" class="text-xl font-extrabold text-rose-400 mt-0.5">0x</div>
+      </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto max-h-[620px]">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-950 text-[11px] uppercase text-slate-400 sticky top-0 z-10">
+            <tr>
+              <th class="py-3 px-4">#</th>
+              <th class="py-3 px-3">Qtd / Esp</th>
+              <th class="py-3 px-4">Dezenas para Excluir / Falhar</th>
+              <th class="py-3 px-3 text-center">0 Pts (Sena Esp.)</th>
+              <th class="py-3 px-3 text-center">1 Pt (Quina Esp.)</th>
+              <th class="py-3 px-3 text-center">2 Pts (Quadra Esp.)</th>
+              <th class="py-3 px-3 text-center">Ratio 0pt</th>
+              <th class="py-3 px-4 text-right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="fail-tbody" class="divide-y divide-slate-800/70 text-xs">
+            <tr><td colspan="8" class="py-10 text-center text-slate-500">Clique em <b>Gerar Falhas</b> para calcular blocos de exclusão de 20 a 45 dezenas.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: GERADOR PREMIADOR (10-25) ==================== -->
+  <section id="tab-jogos" class="tab-pane space-y-5">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+      <div class="grid grid-cols-12 gap-4 items-end">
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Dezenas por Jogo (15–35)</label>
+          <select id="game-size" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+            <option value="15">15 dezenas</option>
+            <option value="16">16 dezenas</option>
+            <option value="17">17 dezenas</option>
+            <option value="18" selected>18 dezenas</option>
+            <option value="19">19 dezenas</option>
+            <option value="20">20 dezenas</option>
+            <option value="25">25 dezenas</option>
+            <option value="30">30 dezenas</option>
+            <option value="35">35 dezenas</option>
+          </select>
+        </div>
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Quantidade de Jogos</label>
+          <input type="number" id="game-qty" value="30" min="1" max="200" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+        </div>
+        <div class="col-span-6 md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Mín. Concursos Premiados</label>
+          <input type="number" id="game-min-wins" value="3" min="1" max="50" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-emerald-400">
+        </div>
+        <div class="col-span-6 md:col-span-3">
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Alvo de Premiação Múltipla</label>
+          <select id="game-objective" onchange="handleObjectiveChange()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white">
+            <option value="gemini" selected>Gemini: Foco 6 pts + Subpremiação (5+4)</option>
+            <option value="sena_sub_5_4">Foco 6 pts + Subpremiação (5+4) Direta</option>
+            <option value="markov_cooc_finais">Markov + Coocorrência + Finais (Agrupado & Priorizado)</option>
+            <option value="finais_6_max">Finais Prioritários (Máx. 6 Finais Distintos / Sorteio)</option>
+            <option value="consistency">Máxima Constância (Menor intervalo entre prêmios)</option>
+          </select>
+        </div>
+        <div class="col-span-12 md:col-span-3 flex gap-2">
+          <button type="button" onclick="generateWinningGames()" class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Gerar Jogos (15–35)
+          </button>
+          <button type="button" onclick="copyAllGames()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition" title="Copiar todos os jogos">
+            <i class="fa-regular fa-copy"></i> Jogos
+          </button>
+          <button type="button" onclick="sendGamesToChecker()" class="py-2.5 px-3 rounded-xl bg-cyan-700 hover:bg-cyan-600 text-xs font-semibold text-white transition" title="Enviar jogos para o Apurador">
+            <i class="fa-solid fa-arrow-right-to-bracket"></i> Apurar
+          </button>
+        </div>
+      </div>
+
+      <!-- Painel Teórico & Priorização de Finais (0..9) -->
+      <div id="gemini-theory-box" class="mt-3.5 pt-3.5 border-t border-slate-800/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div id="theory-badge-text" class="text-slate-300 flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold">
+              <i class="fa-solid fa-brain mr-1"></i> Motor Gemini Ativo
+            </span>
+            <span>Cadeia de Markov de 1ª/2ª ordem + Matriz de Coocorrência (PMI/Lift) + Entropia & Regra dos Finais (máx. 6 finais distintos no sorteio de 6 dezenas).</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="autoSelectTopEndings()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-emerald-300 border border-slate-700">
+              Auto-Priorizar Finais Quentes
+            </button>
+            <button type="button" onclick="clearSelectedEndings()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 border border-slate-700">
+              Limpar Finais
+            </button>
+          </div>
+        </div>
+
+        <!-- Seletor de Finais (0 a 9) -->
+        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+              <i class="fa-solid fa-layer-group mr-1"></i> Agrupamento & Priorização de Dígitos Finais (0–9) — Clique para fixar/priorizar finais:
+            </span>
+            <span class="text-[11px] text-slate-400">Em 6 dezenas sorteadas há no máximo <b>6 finais diferentes</b> (média histórica ~4.6 finais/sorteio).</span>
+          </div>
+          <div id="ending-selector-pills" class="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Filtro opcional de exclusao -->
+      <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-3">
+        <span class="text-xs text-slate-400 font-semibold"><i class="fa-solid fa-filter text-amber-400 mr-1"></i> Excluir dezenas opcionalmente (ex: bloco de falha):</span>
+        <input type="text" id="game-exclude-input" placeholder="Ex: 01 03 12 15 26 34 (deixe vazio para usar todas 01-60)" class="flex-1 min-w-[260px] bg-slate-950 border border-slate-800 rounded-lg px-3 py-1.5 text-xs font-mono text-amber-300 focus:outline-none focus:border-emerald-500">
+        <button type="button" onclick="useBestFailureAsFilter()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-amber-300 border border-slate-700">
+          Usar Melhor Falha Gerada
+        </button>
+      </div>
+    </div>
+
+    <!-- Resumo Geral de Premiação -->
+    <div id="games-summary-bar" class="grid grid-cols-2 md:grid-cols-6 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Jogos Qualificados</div>
+        <div id="gs-total-games" class="text-xl font-extrabold text-white mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Total Prêmios (4+5+6)</div>
+        <div id="gs-total-prizes" class="text-xl font-extrabold text-emerald-400 mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Ratio (Prêmios / Jogo)</div>
+        <div id="gs-ratio-game" class="text-xl font-extrabold text-amber-400 mt-0.5">0.00</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Foco 6 Pts (Sena)</div>
+        <div id="gs-sena-quina" class="text-xl font-extrabold text-purple-400 mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Subpremiação (5+4)</div>
+        <div id="gs-quadras" class="text-xl font-extrabold text-emerald-400 mt-0.5">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] text-slate-400 uppercase">Taxa Premiação / Base</div>
+        <div id="gs-hit-rate" class="text-xl font-extrabold text-emerald-300 mt-0.5">0.00%</div>
+      </div>
+    </div>
+
+    <!-- Tabela de Jogos -->
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div class="overflow-x-auto max-h-[620px]">
+        <table class="w-full text-left border-collapse">
+          <thead class="bg-slate-950 text-[11px] uppercase text-slate-400 sticky top-0 z-10">
+            <tr>
+              <th class="py-3 px-4">#</th>
+              <th class="py-3 px-3">Dezenas do Jogo (15–35)</th>
+              <th class="py-3 px-2 text-center text-amber-300">Finais</th>
+              <th class="py-3 px-2 text-center text-purple-400">6 Pts (Sena)</th>
+              <th class="py-3 px-2 text-center text-emerald-400">Sub (5+4)</th>
+              <th class="py-3 px-2 text-center text-cyan-400" title="Detalhamento de Quinas (5) e Quadras (4)">5 / 4</th>
+              <th class="py-3 px-3 text-center">Total Prêmios</th>
+              <th class="py-3 px-3 text-center">Ratio (%)</th>
+              <th class="py-3 px-4 text-right">Detalhes & Ações</th>
+            </tr>
+          </thead>
+          <tbody id="games-tbody" class="divide-y divide-slate-800/70 text-xs">
+            <tr><td colspan="9" class="py-10 text-center text-slate-500">Clique em <b>Gerar Jogos (15–35)</b> para otimizar combinações com premiação múltipla.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: APURADOR INTEGRADO ==================== -->
+  <section id="tab-apurador" class="tab-pane hidden space-y-5">
+    <div class="grid grid-cols-12 gap-5">
+      <div class="col-span-12 lg:col-span-5 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2"><i class="fa-solid fa-list-check text-cyan-400"></i> Cole seus Jogos ou Falhas para Conferir</h2>
+          <div class="flex gap-1.5">
+            <button type="button" onclick="loadSampleToChecker()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-300 border border-slate-700">Exemplo</button>
+            <button type="button" onclick="clearChecker()" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-rose-300 border border-slate-700">Limpar</button>
+          </div>
+        </div>
+        <p class="text-xs text-slate-400 mb-3">Aceita qualquer quantidade de dezenas por linha (6 a 54 dezenas, espaço, vírgula ou ponto e vírgula).</p>
+        <textarea id="checkerInput" rows="13" placeholder="Cole 1 jogo por linha (ex: 10 a 25 dezenas, ou 25 dezenas de falha)..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500"></textarea>
+
+        <div class="grid grid-cols-2 gap-3 mt-3">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Modo de Conferência</label>
+            <select id="checker-mode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs text-white">
+              <option value="all_base">Conferir contra TODA a Base (3000–3086)</option>
+              <option value="single_draw">Conferir contra UM Concurso Específico</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Concurso Específico</label>
+            <select id="checker-draw-select" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-xs font-mono text-emerald-400"></select>
+          </div>
+        </div>
+
+        <div class="flex gap-2 mt-4">
+          <button type="button" onclick="runIntegratedChecker()" class="flex-1 py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-xs font-bold text-white shadow-lg shadow-cyan-950/50 transition flex items-center justify-center gap-2">
+            <i class="fa-solid fa-play"></i> Conferir Agora
+          </button>
+          <button type="button" onclick="copyCheckerMirrors()" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-emerald-300 transition" title="Copiar Espelhos (01-60 exceto cada linha)">
+            <i class="fa-solid fa-clone"></i> Copiar Espelhos
+          </button>
+        </div>
+      </div>
+
+      <div class="col-span-12 lg:col-span-7 space-y-4">
+        <!-- Indicadores Principais: Sorteios, Palpites, Ratio, 6 Pts e Subpremiação -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[10px] text-slate-400 uppercase">Qtd. Sorteios</div>
+            <div id="ck-draws-count" class="text-lg font-extrabold text-cyan-400">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[10px] text-slate-400 uppercase">Qtd. Palpites</div>
+            <div id="ck-lines" class="text-lg font-extrabold text-white">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[10px] text-slate-400 uppercase">Foco 6 Pts (Sena)</div>
+            <div id="ck-sena" class="text-lg font-extrabold text-purple-400">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[10px] text-slate-400 uppercase">Subpremiação (5+4)</div>
+            <div id="ck-sub" class="text-lg font-extrabold text-emerald-400">0</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-xl p-3">
+            <div class="text-[10px] text-slate-400 uppercase">Ratio Médio</div>
+            <div id="ck-ratio" class="text-lg font-extrabold text-amber-400">0.00%</div>
+          </div>
+        </div>
+
+        <!-- Estatísticas Min, Max, Avg (Premiações Total = 6 + Subpremiação por Palpite) -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Mínimo (Min)</div>
+              <div class="text-[11px] text-slate-500">Prêmios / palpite</div>
+            </div>
+            <div id="ck-min" class="text-base font-extrabold font-mono text-rose-300">0</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Máximo (Max)</div>
+              <div class="text-[11px] text-slate-500">Prêmios / palpite</div>
+            </div>
+            <div id="ck-max" class="text-base font-extrabold font-mono text-emerald-300">0</div>
+          </div>
+          <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-[10px] text-slate-400 uppercase font-semibold">Média (Avg)</div>
+              <div class="text-[11px] text-slate-500">Prêmios / palpite</div>
+            </div>
+            <div id="ck-avg" class="text-base font-extrabold font-mono text-cyan-300">0.00</div>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="overflow-x-auto max-h-[540px]">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-950 text-[11px] uppercase text-slate-400 sticky top-0 z-10 select-none">
+                <tr>
+                  <th onclick="sortCheckerBy('origIdx')" class="py-3 px-3 cursor-pointer hover:text-white transition" title="Ordenar por #">
+                    <div class="flex items-center gap-1"># <span id="sort-icon-origIdx" class="text-[10px] text-emerald-400">▲</span></div>
+                  </th>
+                  <th onclick="sortCheckerBy('len')" class="py-3 px-3 cursor-pointer hover:text-white transition" title="Ordenar por Qtd de dezenas">
+                    <div class="flex items-center gap-1">Qtd <span id="sort-icon-len" class="text-[10px] text-slate-600">⇅</span></div>
+                  </th>
+                  <th onclick="sortCheckerBy('game')" class="py-3 px-3 cursor-pointer hover:text-white transition" title="Ordenar por sequência">
+                    <div class="flex items-center gap-1">Jogo / Bloco <span id="sort-icon-game" class="text-[10px] text-slate-600">⇅</span></div>
+                  </th>
+                  <th onclick="sortCheckerBy('sena')" class="py-3 px-2 text-center text-purple-400 cursor-pointer hover:text-purple-300 transition" title="Ordenar por Foco 6 Pts (Sena)">
+                    <div class="inline-flex items-center justify-center gap-1">6 Pts <span id="sort-icon-sena" class="text-[10px] text-slate-600">⇅</span></div>
+                  </th>
+                  <th onclick="sortCheckerBy('sub')" class="py-3 px-2 text-center text-emerald-400 cursor-pointer hover:text-emerald-300 transition" title="Ordenar por Subpremiação (5+4)">
+                    <div class="inline-flex items-center justify-center gap-1">Sub (5+4) <span id="sort-icon-sub" class="text-[10px] text-slate-600">⇅</span></div>
+                  </th>
+                  <th onclick="sortCheckerBy('ratio')" class="py-3 px-3 text-center text-amber-300 cursor-pointer hover:text-amber-200 transition" title="Ordenar por Ratio (%)">
+                    <div class="inline-flex items-center justify-center gap-1">Ratio <span id="sort-icon-ratio" class="text-[10px] text-slate-600">⇅</span></div>
+                  </th>
+                  <th class="py-3 px-3 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="checker-tbody" class="divide-y divide-slate-800/70 text-xs">
+                <tr><td colspan="7" class="py-10 text-center text-slate-500">Insira seus jogos à esquerda e clique em <b>Conferir Agora</b>.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ==================== MODAL DETALHES DO JOGO / FALHA ==================== -->
+<div id="detailModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+    <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+      <div>
+        <h3 id="modal-title" class="text-base font-extrabold text-white">Detalhes de Premiação</h3>
+        <p id="modal-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+    <div id="modal-body" class="p-6 overflow-y-auto space-y-4 text-xs"></div>
+    <div class="px-6 py-3 border-t border-slate-800 flex justify-between items-center bg-slate-950/60 rounded-b-2xl">
+      <div class="flex gap-2">
+        <button type="button" id="modal-copy-game" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1.5">
+          <i class="fa-regular fa-copy"></i> Copiar Dezenas
+        </button>
+        <button type="button" id="modal-copy-mirror" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-semibold text-xs flex items-center gap-1.5">
+          <i class="fa-solid fa-clone"></i> Copiar Espelho (01–60)
+        </button>
+      </div>
+      <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast" class="fixed bottom-5 right-5 bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2">
+  <i class="fa-solid fa-circle-check"></i> <span id="toast-msg">Copiado!</span>
+</div>
+
+<script>
+const DEFAULT_DRAWS_RAW = `3086\t15/11/2026\t03 20 35 38 43 46\tClique aqui
+3085\t12/11/2026\t10 27 29 37 39 59\tClique aqui
+3084\t10/11/2026\t06 14 22 30 31 37\tClique aqui
+3083\t08/11/2026\t22 25 29 37 46 54\tClique aqui
+3082\t06/11/2026\t04 16 23 24 38 44\tClique aqui
+3081\t04/11/2026\t10 17 42 43 57 59\tClique aqui
+3080\t01/11/2026\t13 17 28 29 39 58\tClique aqui
+3079\t30/10/2026\t05 09 16 40 41 59\tClique aqui
+3078\t29/10/2026\t05 07 12 29 34 36\tClique aqui
+3077\t28/10/2026\t02 14 18 31 35 40\tClique aqui
+3076\t27/10/2026\t06 30 32 38 49 57\tClique aqui
+3075\t26/10/2026\t07 10 14 27 36 55\tClique aqui
+3074\t24/10/2026\t02 03 20 25 39 57\tClique aqui
+3073\t22/10/2026\t04 13 23 28 41 58\tClique aqui
+3072\t20/10/2026\t02 06 09 16 31 40\tClique aqui
+3071\t18/10/2026\t12 22 41 45 51 52\tClique aqui
+3070\t14/10/2026\t19 27 29 43 54 60\tClique aqui
+3069\t11/10/2026\t05 19 22 44 47 57\tClique aqui
+3068\t08/10/2026\t07 10 39 40 43 57\tClique aqui
+3067\t06/10/2026\t01 04 17 33 41 52\tClique aqui
+3066\t03/10/2026\t04 06 09 13 28 48\tClique aqui
+3065\t01/10/2026\t08 10 30 38 50 53\tClique aqui
+3064\t29/09/2026\t04 10 20 25 27 48\tClique aqui
+3063\t27/09/2026\t05 35 36 41 43 48\tClique aqui
+3062\t24/09/2026\t05 09 11 17 18 38\tClique aqui
+3061\t22/09/2026\t24 25 28 37 47 55\tClique aqui
+3060\t20/09/2026\t06 15 23 36 37 38\tClique aqui
+3059\t17/09/2026\t01 02 07 18 33 35\tClique aqui
+3058\t15/09/2026\t14 23 53 56 57 60\tClique aqui
+3057\t13/09/2026\t02 04 16 21 48 53\tClique aqui
+3056\t10/09/2026\t14 21 25 40 51 56\tClique aqui
+3055\t08/09/2026\t01 11 36 43 48 49\tClique aqui
+3054\t06/09/2026\t08 17 24 43 47 58\tClique aqui
+3053\t03/09/2026\t01 13 25 35 39 51\tClique aqui
+3052\t01/09/2026\t16 30 40 47 48 60\tClique aqui
+3051\t30/08/2026\t11 15 20 21 38 48\tClique aqui
+3050\t27/08/2026\t11 14 30 38 49 55\tClique aqui
+3049\t25/08/2026\t06 13 36 43 53 55\tClique aqui
+3048\t23/08/2026\t02 06 27 39 44 50\tClique aqui
+3047\t20/08/2026\t04 18 22 26 31 58\tClique aqui
+3046\t18/08/2026\t16 23 24 33 36 52\tClique aqui
+3045\t16/08/2026\t23 29 33 42 43 57\tClique aqui
+3044\t13/08/2026\t04 15 17 40 55 58\tClique aqui
+3043\t11/08/2026\t10 11 16 37 42 53\tClique aqui
+3042\t09/08/2026\t02 05 10 35 40 53\tClique aqui
+3041\t06/08/2026\t16 21 24 31 43 54\tClique aqui
+3040\t04/08/2026\t03 16 24 30 49 54\tClique aqui
+3039\t02/08/2026\t14 16 21 39 53 58\tClique aqui
+3038\t30/07/2026\t30 35 38 39 46 50\tClique aqui
+3037\t28/07/2026\t02 11 22 30 51 54\tClique aqui
+3036\t26/07/2026\t05 12 21 33 43 50\tClique aqui
+3035\t23/07/2026\t05 07 17 51 56 59\tClique aqui
+3034\t21/07/2026\t08 28 30 37 39 60\tClique aqui
+3033\t19/07/2026\t18 21 23 43 55 58\tClique aqui
+3032\t16/07/2026\t08 12 23 27 42 43\tClique aqui
+3031\t14/07/2026\t20 28 32 35 40 54\tClique aqui
+3030\t11/07/2026\t06 11 25 45 48 58\tClique aqui
+3029\t09/07/2026\t01 11 24 33 35 59\tClique aqui
+3028\t07/07/2026\t02 10 11 25 51 56\tClique aqui
+3027\t04/07/2026\t06 15 16 24 34 47\tClique aqui
+3026\t02/07/2026\t14 19 42 45 48 54\tClique aqui
+3025\t30/06/2026\t07 14 16 21 33 58\tClique aqui
+3024\t27/06/2026\t13 39 42 44 47 49\tClique aqui
+3023\t25/06/2026\t22 25 30 31 39 60\tClique aqui
+3022\t23/06/2026\t02 03 08 11 17 22\tClique aqui
+3021\t20/06/2026\t16 19 22 24 46 58\tClique aqui
+3020\t18/06/2026\t06 09 17 27 29 45\tClique aqui
+3019\t16/06/2026\t05 31 32 48 54 56\tClique aqui
+3018\t14/06/2026\t05 06 17 27 57 58\tClique aqui
+3017\t11/06/2026\t04 06 26 28 32 45\tClique aqui
+3016\t09/06/2026\t11 19 33 52 55 60\tClique aqui
+3015\t06/06/2026\t09 18 26 31 53 58\tClique aqui
+3014\t02/06/2026\t27 30 35 40 44 58\tClique aqui
+3013\t30/05/2026\t02 14 21 22 34 44\tClique aqui
+3012\t28/05/2026\t05 07 17 41 42 49\tClique aqui
+3011\t26/05/2026\t02 05 27 36 40 60\tClique aqui
+3010\t24/05/2026\t03 30 33 35 45 47\tClique aqui
+3009\t16/05/2026\t04 06 08 18 21 30\tClique aqui
+3008\t14/05/2026\t11 12 14 20 42 44\tClique aqui
+3007\t12/05/2026\t17 19 27 32 38 44\tClique aqui
+3006\t09/05/2026\t25 42 45 48 50 60\tClique aqui
+3005\t07/05/2026\t17 23 29 30 48 50\tClique aqui
+3004\t05/05/2026\t01 05 07 22 50 59\tClique aqui
+3003\t02/05/2026\t08 24 27 37 47 55\tClique aqui
+3002\t30/04/2026\t04 27 51 52 54 58\tClique aqui
+3001\t28/04/2026\t01 13 32 36 43 60\tClique aqui
+3000\t25/04/2026\t22 23 36 40 52 60\tClique aqui`;
+
+let DRAWS = [];
+let GENERATED_FAILURES = [];
+let GENERATED_GAMES = [];
+let CHECKER_RESULTS = [];
+let FIREWORKS_ENABLED = true;
+let SELECTED_ENDINGS = new Set();
+
+// Modelos estatisticos calculados sobre DRAWS
+let MODEL_CACHE = {
+  freq: Array(61).fill(0),
+  endingFreq: Array(10).fill(0),
+  endingNums: Array.from({ length: 10 }, () => []),
+  endingStrength: Array(10).fill(1),
+  cooc: Array.from({ length: 61 }, () => Array(61).fill(0)),
+  pmiScore: Array(61).fill(0),
+  markovTrans: Array.from({ length: 61 }, () => Array(61).fill(0)),
+  markovNextScore: Array(61).fill(0)
+};
+
+const pad2 = n => String(n).padStart(2, '0');
+const fmtArr = arr => arr.map(pad2).join(' ');
+const getEnding = n => n % 10;
+const getUniqueEndings = arr => {
+  const s = new Set();
+  for (const n of arr) s.add(n % 10);
+  return Array.from(s).sort((a, b) => a - b);
+};
+const getMirror60 = arr => {
+  const s = new Set(arr);
+  const res = [];
+  for (let i = 1; i <= 60; i++) if (!s.has(i)) res.push(i);
+  return res;
+};
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-msg').textContent = msg;
+  t.classList.remove('translate-y-20', 'opacity-0');
+  setTimeout(() => t.classList.add('translate-y-20', 'opacity-0'), 2400);
+}
+
+function copyText(txt, label = 'Copiado para a área de transferência!') {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => showToast(label)).catch(() => fallbackCopy(txt, label));
+  } else {
+    fallbackCopy(txt, label);
+  }
+}
+
+function fallbackCopy(txt, label) {
+  const ta = document.createElement('textarea');
+  ta.value = txt;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try { document.execCommand('copy'); showToast(label); } catch (e) { showToast('Falha ao copiar'); }
+  document.body.removeChild(ta);
+}
+
+function switchTab(id) {
+  document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.remove('tab-active');
+    btn.classList.add('text-slate-300');
+  });
+  const activeBtn = document.getElementById('btn-' + id);
+  if (activeBtn) {
+    activeBtn.classList.add('tab-active');
+    activeBtn.classList.remove('text-slate-300');
+  }
+}
+
+function restoreDefaultBase() {
+  document.getElementById('rawDrawsInput').value = DEFAULT_DRAWS_RAW;
+  parseAndSaveDraws();
+  showToast('Base 3000–3086 restaurada!');
+}
+
+function parseAndSaveDraws() {
+  const raw = document.getElementById('rawDrawsInput').value;
+  const lines = raw.split(/\r?\n/);
+  const map = new Map();
+  for (const line of lines) {
+    const clean = line.trim();
+    if (!clean) continue;
+    const m = clean.match(/^(\d+)\s+(\d{2}\/\d{2}\/\d{4})\s+(.+)$/);
+    if (m) {
+      const id = parseInt(m[1], 10);
+      const date = m[2];
+      const tokens = m[3].match(/\b\d{1,2}\b/g) || [];
+      const nums = [];
+      for (const tk of tokens) {
+        const v = parseInt(tk, 10);
+        if (v >= 1 && v <= 60 && !nums.includes(v)) nums.push(v);
+        if (nums.length === 6) break;
+      }
+      if (nums.length === 6) {
+        nums.sort((a, b) => a - b);
+        map.set(id, { id, date, nums: new Set(nums), arr: nums });
+      }
+    }
+  }
+  DRAWS = Array.from(map.values()).sort((a, b) => b.id - a.id);
+  buildStatisticalModels();
+  updateBaseUI();
+  renderEndingSelector();
+}
+
+function buildStatisticalModels() {
+  const freq = Array(61).fill(0);
+  const endingFreq = Array(10).fill(0);
+  const endingNums = Array.from({ length: 10 }, () => []);
+  for (let n = 1; n <= 60; n++) {
+    endingNums[n % 10].push(n);
+  }
+
+  const cooc = Array.from({ length: 61 }, () => Array(61).fill(0));
+  const markovTrans = Array.from({ length: 61 }, () => Array(61).fill(0));
+
+  for (const d of DRAWS) {
+    for (const n of d.arr) {
+      freq[n]++;
+      endingFreq[n % 10]++;
+    }
+    for (let i = 0; i < d.arr.length; i++) {
+      for (let j = i + 1; j < d.arr.length; j++) {
+        const a = d.arr[i], b = d.arr[j];
+        cooc[a][b]++;
+        cooc[b][a]++;
+      }
+    }
+  }
+
+  // Cadeia de Markov temporal (DRAWS esta ordenado do mais recente [0] para o mais antigo [T-1])
+  // Transicao de sorteio t -> sorteio t-1 (proximo sorteio cronologico)
+  const T = DRAWS.length;
+  const markovNextScore = Array(61).fill(0);
+  if (T > 1) {
+    for (let idx = T - 1; idx >= 1; idx--) {
+      const prev = DRAWS[idx];
+      const next = DRAWS[idx - 1];
+      for (const u of prev.arr) {
+        for (const v of next.arr) {
+          markovTrans[u][v] += 1;
+        }
+      }
+    }
+    const latestDraw = DRAWS[0];
+    for (const u of latestDraw.arr) {
+      let rowSum = 0;
+      for (let v = 1; v <= 60; v++) rowSum += markovTrans[u][v];
+      if (rowSum > 0) {
+        for (let v = 1; v <= 60; v++) {
+          markovNextScore[v] += markovTrans[u][v] / rowSum;
+        }
+      }
+    }
+  }
+
+  // Coocorrencia / PMI (Pointwise Mutual Information) media por dezena
+  const pmiScore = Array(61).fill(0);
+  for (let a = 1; a <= 60; a++) {
+    let acc = 0;
+    const pa = (freq[a] + 0.5) / (T + 1);
+    for (let b = 1; b <= 60; b++) {
+      if (a === b) continue;
+      const pb = (freq[b] + 0.5) / (T + 1);
+      const pab = (cooc[a][b] + 0.1) / (T + 1);
+      const lift = pab / (pa * pb);
+      acc += Math.log2(Math.max(0.25, lift)) * (cooc[a][b] + 1);
+    }
+    pmiScore[a] = acc / 59;
+  }
+
+  // Forca de cada final (0..9)
+  const avgEnd = endingFreq.reduce((s, x) => s + x, 0) / 10 || 1;
+  const endingStrength = endingFreq.map(f => Math.max(0.45, f / avgEnd));
+
+  MODEL_CACHE = {
+    freq,
+    endingFreq,
+    endingNums,
+    endingStrength,
+    cooc,
+    pmiScore,
+    markovTrans,
+    markovNextScore
+  };
+}
+
+function updateBaseUI() {
+  const total = DRAWS.length;
+  document.getElementById('badge-draws').textContent = total;
+  document.getElementById('stat-total-draws').textContent = total;
+  if (total > 0) {
+    const minId = DRAWS[total - 1].id;
+    const maxId = DRAWS[0].id;
+    document.getElementById('stat-range-draws').textContent = `${minId}–${maxId}`;
+    document.getElementById('base-status').textContent = `Base carregada com sucesso: ${total} sorteios válidos (${minId} a ${maxId}).`;
+  } else {
+    document.getElementById('stat-range-draws').textContent = '—';
+    document.getElementById('base-status').textContent = 'Nenhum sorteio válido encontrado.';
+  }
+
+  const sel = document.getElementById('checker-draw-select');
+  sel.innerHTML = DRAWS.map(d => `<option value="${d.id}">${d.id} (${d.date}) — ${fmtArr(d.arr)}</option>`).join('');
+
+  const { freq, endingFreq, endingNums } = MODEL_CACHE;
+  const vals = freq.slice(1);
+  const minF = vals.length ? Math.min(...vals) : 0;
+  const maxF = vals.length ? Math.max(...vals) : 1;
+
+  const hm = document.getElementById('freq-heatmap');
+  let html = '';
+  for (let n = 1; n <= 60; n++) {
+    const ratio = maxF > minF ? (freq[n] - minF) / (maxF - minF) : 0.5;
+    let cls = 'bg-slate-950 border-slate-800 text-slate-300';
+    if (ratio >= 0.72) cls = 'bg-emerald-500/25 border-emerald-500/50 text-emerald-200';
+    else if (ratio <= 0.28) cls = 'bg-rose-500/25 border-rose-500/50 text-rose-200';
+    html += `<div class="border rounded-lg p-1.5 text-center ${cls}">
+      <div class="text-xs font-extrabold font-mono">${pad2(n)}</div>
+      <div class="text-[10px] opacity-80">${freq[n]}x</div>
+    </div>`;
+  }
+  hm.innerHTML = html;
+
+  const endGrid = document.getElementById('ending-summary-grid');
+  if (endGrid) {
+    endGrid.innerHTML = Array.from({ length: 10 }, (_, d) => {
+      const numsList = endingNums[d].map(pad2).join(',');
+      return `<div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-extrabold text-cyan-300">Final ${d}</span>
+          <span class="text-[11px] font-bold text-emerald-400">${endingFreq[d]}x</span>
+        </div>
+        <div class="text-[10px] font-mono text-slate-400 mt-0.5 truncate" title="${numsList}">${numsList}</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+function renderEndingSelector() {
+  const container = document.getElementById('ending-selector-pills');
+  if (!container) return;
+  const { endingFreq, endingNums } = MODEL_CACHE;
+  const ranked = Array.from({ length: 10 }, (_, d) => d).sort((a, b) => endingFreq[b] - endingFreq[a]);
+
+  container.innerHTML = Array.from({ length: 10 }, (_, d) => {
+    const active = SELECTED_ENDINGS.has(d);
+    const rankIdx = ranked.indexOf(d);
+    const hotTag = rankIdx < 3 ? 'HOT' : rankIdx >= 8 ? 'COLD' : '';
+    const listStr = endingNums[d].map(pad2).join(' ');
+    return `<button type="button" onclick="toggleEnding(${d})" class="text-left p-2 rounded-lg border transition ${
+      active
+        ? 'bg-emerald-600/25 border-emerald-400 text-white shadow-sm'
+        : 'bg-slate-900/90 border-slate-800 hover:border-slate-600 text-slate-300'
+    }">
+      <div class="flex items-center justify-between text-[11px] font-extrabold">
+        <span>Final ${d}</span>
+        <span class="${active ? 'text-emerald-300' : 'text-cyan-400'}">${endingFreq[d]}x</span>
+      </div>
+      <div class="text-[10px] font-mono text-slate-400 mt-0.5 truncate">${listStr}</div>
+      <div class="mt-1 flex items-center justify-between text-[9px] uppercase">
+        <span class="${active ? 'text-emerald-300 font-bold' : 'text-slate-500'}">${active ? 'Priorizado' : 'Livre'}</span>
+        ${hotTag ? `<span class="${hotTag === 'HOT' ? 'text-amber-400' : 'text-rose-400'} font-bold">${hotTag}</span>` : ''}
+      </div>
+    </button>`;
+  }).join('');
+}
+
+function toggleEnding(d) {
+  if (SELECTED_ENDINGS.has(d)) SELECTED_ENDINGS.delete(d);
+  else SELECTED_ENDINGS.add(d);
+  renderEndingSelector();
+}
+
+function autoSelectTopEndings() {
+  const { endingFreq } = MODEL_CACHE;
+  const top5 = Array.from({ length: 10 }, (_, d) => d)
+    .sort((a, b) => endingFreq[b] - endingFreq[a])
+    .slice(0, 5);
+  SELECTED_ENDINGS = new Set(top5);
+  renderEndingSelector();
+  showToast('Top 5 finais mais fortes da base priorizados!');
+}
+
+function clearSelectedEndings() {
+  SELECTED_ENDINGS.clear();
+  renderEndingSelector();
+  showToast('Priorização manual de finais limpa.');
+}
+
+function handleObjectiveChange() {
+  const obj = document.getElementById('game-objective').value;
+  const badge = document.getElementById('theory-badge-text');
+  if (!badge) return;
+  if (obj === 'gemini') {
+    badge.innerHTML = `<span class="px-2 py-0.5 rounded-md bg-purple-500/20 text-purple-300 border border-purple-500/40 font-bold"><i class="fa-solid fa-brain mr-1"></i> Motor Gemini Ativo</span><span>Combina Cadeia de Markov (transições temporais), Coocorrência/PMI entre pares, balanceamento de finais (máx. 6 finais distintos no sorteio de 6 dezenas) e backtest histórico.</span>`;
+  } else if (obj === 'markov_cooc_finais') {
+    badge.innerHTML = `<span class="px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold"><i class="fa-solid fa-diagram-project mr-1"></i> Markov + Coocorrência + Finais</span><span>Prioriza transições de Markov, pares de alta coocorrência e distribuição agrupada por dígitos finais (0–9).</span>`;
+  } else if (obj === 'finais_6_max') {
+    badge.innerHTML = `<span class="px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold"><i class="fa-solid fa-layer-group mr-1"></i> Foco em Finais</span><span>Agrupa dezenas por dígito final e privilegia combinações alinhadas à regra dos 6 finais distintos por sorteio de 6 dezenas.</span>`;
+  } else {
+    badge.innerHTML = `<span class="px-2 py-0.5 rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-bold"><i class="fa-solid fa-sliders mr-1"></i> Otimização Clássica</span><span>Avalia performance histórica direta na base carregada.</span>`;
+  }
+}
+
+function evalSetAgainstDraws(arr) {
+  let sena = 0, quina = 0, quadra = 0, terno = 0, two = 0, one = 0, zero = 0;
+  let validSixEndingDraws = 0;
+  const hitDraws = [];
+  const zeroDraws = [];
+  for (const d of DRAWS) {
+    if (getUniqueEndings(d.arr).length <= 6) validSixEndingDraws++;
+    let c = 0;
+    for (let i = 0; i < arr.length; i++) if (d.nums.has(arr[i])) c++;
+    if (c === 6) { sena++; hitDraws.push({ id: d.id, date: d.date, hits: c, drawn: d.arr }); }
+    else if (c === 5) { quina++; hitDraws.push({ id: d.id, date: d.date, hits: c, drawn: d.arr }); }
+    else if (c === 4) { quadra++; hitDraws.push({ id: d.id, date: d.date, hits: c, drawn: d.arr }); }
+    else if (c === 3) terno++;
+    else if (c === 2) two++;
+    else if (c === 1) one++;
+    else { zero++; zeroDraws.push({ id: d.id, date: d.date, hits: 0, drawn: d.arr }); }
+  }
+  const prizes = sena + quina + quadra;
+  const ratio = DRAWS.length ? (prizes / DRAWS.length) * 100 : 0;
+  const zeroRatio = DRAWS.length ? (zero / DRAWS.length) * 100 : 0;
+  const uniqueEndings = getUniqueEndings(arr);
+  return {
+    arr, sena, quina, quadra, terno, two, one, zero,
+    prizes, ratio, zeroRatio, uniqueEndings, validSixEndingDraws,
+    hitDraws, zeroDraws
+  };
+}
+
+function weightedSampleWithoutReplacement(pool, weights, k) {
+  const p = pool.slice();
+  const w = weights.slice();
+  const out = [];
+  while (out.length < k && p.length > 0) {
+    let totalW = 0;
+    for (let i = 0; i < w.length; i++) totalW += w[i];
+    let r = Math.random() * totalW;
+    let idx = 0;
+    for (; idx < w.length - 1; idx++) {
+      r -= w[idx];
+      if (r <= 0) break;
+    }
+    out.push(p[idx]);
+    p.splice(idx, 1);
+    w.splice(idx, 1);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+// ==================== 2. GERADOR DE FALHAS (20-45) ====================
+function generateFailures() {
+  if (DRAWS.length === 0) return showToast('Carregue a base de sorteios primeiro!');
+  const baseSize = Math.max(20, Math.min(45, parseInt(document.getElementById('fail-size').value, 10) || 25));
+  const qty = Math.max(1, Math.min(200, parseInt(document.getElementById('fail-qty').value, 10) || 30));
+  const minZero = Math.max(1, parseInt(document.getElementById('fail-min-zero').value, 10) || 1);
+  const mode = document.getElementById('fail-mode').value;
+
+  const failCount = Array(61).fill(0);
+  for (const d of DRAWS) {
+    for (let n = 1; n <= 60; n++) if (!d.nums.has(n)) failCount[n]++;
+  }
+  const all60 = Array.from({ length: 60 }, (_, i) => i + 1);
+  const weights = all60.map(n => Math.pow(failCount[n] + 1, 2.4));
+
+  const seen = new Set();
+  const results = [];
+  const iterations = Math.max(12000, qty * 500);
+
+  for (let it = 0; it < iterations; it++) {
+    const k = mode === 'varied_20_45' ? (20 + Math.floor(Math.random() * 26)) : baseSize;
+    let cand;
+    if (it % 2 === 0) {
+      cand = weightedSampleWithoutReplacement(all60, weights, k);
+    } else {
+      const blocked = new Set();
+      const maxBlocked = 60 - k;
+      const shuffled = DRAWS.slice().sort(() => Math.random() - 0.5);
+      for (const d of shuffled) {
+        let added = 0;
+        for (const n of d.arr) if (!blocked.has(n)) added++;
+        if (blocked.size + added <= maxBlocked) {
+          for (const n of d.arr) blocked.add(n);
+        }
+      }
+      const avail = all60.filter(n => !blocked.has(n));
+      const avW = avail.map(n => Math.pow(failCount[n] + 1, 2));
+      cand = weightedSampleWithoutReplacement(avail, avW, k);
+    }
+    if (cand.length !== k) continue;
+    const key = cand.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const ev = evalSetAgainstDraws(cand);
+    if (ev.zero >= minZero) {
+      ev.score = mode === 'zero_plus_one' ? (ev.zero * 10 + ev.one * 3 + ev.two) : (ev.zero * 20 + ev.one * 2);
+      results.push(ev);
+    }
+  }
+
+  results.sort((a, b) => b.score - a.score || b.zero - a.zero || b.one - a.one);
+  GENERATED_FAILURES = results.slice(0, qty);
+
+  renderFailuresTable();
+  if (GENERATED_FAILURES.length > 0 && GENERATED_FAILURES[0].zero > 0 && FIREWORKS_ENABLED) {
+    launchFireworks(2);
+  }
+}
+
+function renderFailuresTable() {
+  const tbody = document.getElementById('fail-tbody');
+  const bar = document.getElementById('fail-summary-bar');
+  if (GENERATED_FAILURES.length === 0) {
+    bar.classList.add('hidden');
+    tbody.innerHTML = `<tr><td colspan="8" class="py-10 text-center text-amber-400">Nenhum bloco atingiu o mínimo de concursos com 0 acertos. Reduza o mínimo ou o tamanho do bloco.</td></tr>`;
+    return;
+  }
+  bar.classList.remove('hidden');
+  const totZeros = GENERATED_FAILURES.reduce((s, x) => s + x.zero, 0);
+  const totOnes = GENERATED_FAILURES.reduce((s, x) => s + x.one, 0);
+  document.getElementById('fs-count').textContent = GENERATED_FAILURES.length;
+  document.getElementById('fs-zeros').textContent = totZeros;
+  document.getElementById('fs-ones').textContent = totOnes;
+  document.getElementById('fs-ratio').textContent = (totZeros / GENERATED_FAILURES.length).toFixed(2);
+  document.getElementById('fs-best').textContent = `${GENERATED_FAILURES[0].zero}x`;
+
+  tbody.innerHTML = GENERATED_FAILURES.map((item, idx) => {
+    const mirrorLen = 60 - item.arr.length;
+    return `<tr class="hover:bg-slate-800/40 transition">
+      <td class="py-2.5 px-4 font-mono text-slate-400">${pad2(idx + 1)}</td>
+      <td class="py-2.5 px-3 whitespace-nowrap">
+        <span class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">${item.arr.length}d</span>
+        <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold ml-1">Esp ${mirrorLen}d</span>
+      </td>
+      <td class="py-2.5 px-4 font-mono text-slate-200 leading-relaxed">${fmtArr(item.arr)}</td>
+      <td class="py-2.5 px-3 text-center font-extrabold text-emerald-400">${item.zero}x</td>
+      <td class="py-2.5 px-3 text-center font-bold text-cyan-400">${item.one}x</td>
+      <td class="py-2.5 px-3 text-center text-slate-300">${item.two}x</td>
+      <td class="py-2.5 px-3 text-center font-mono text-amber-300">${item.zeroRatio.toFixed(2)}%</td>
+      <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+        <button type="button" onclick="openDetailModal('fail', ${idx})" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700" title="Ver concursos com 0 acertos e espelho">
+          <i class="fa-solid fa-eye"></i>
+        </button>
+        <button type="button" onclick="copyText('${fmtArr(item.arr)}', 'Bloco de falha copiado!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Copiar falha">
+          <i class="fa-regular fa-copy"></i>
+        </button>
+        <button type="button" onclick="copyText('${fmtArr(getMirror60(item.arr))}', 'Espelho (${mirrorLen} dezenas) copiado!')" class="px-2.5 py-1 rounded bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40" title="Copiar Espelho (01-60 exceto falha)">
+          <i class="fa-solid fa-clone"></i> Espelho
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function copyAllFailures() {
+  if (!GENERATED_FAILURES.length) return showToast('Nenhuma falha gerada.');
+  copyText(GENERATED_FAILURES.map(x => fmtArr(x.arr)).join('\n'), `${GENERATED_FAILURES.length} blocos de falha copiados!`);
+}
+
+function copyAllFailMirrors() {
+  if (!GENERATED_FAILURES.length) return showToast('Nenhuma falha gerada.');
+  copyText(GENERATED_FAILURES.map(x => fmtArr(getMirror60(x.arr))).join('\n'), `${GENERATED_FAILURES.length} espelhos copiados!`);
+}
+
+function useBestFailureAsFilter() {
+  if (!GENERATED_FAILURES.length) {
+    generateFailures();
+  }
+  if (GENERATED_FAILURES.length > 0) {
+    document.getElementById('game-exclude-input').value = fmtArr(GENERATED_FAILURES[0].arr);
+    showToast('Melhor bloco de falha aplicado como filtro!');
+  }
+}
+
+// ==================== 3. GERADOR PREMIADOR (10-25 + GEMINI + MARKOV + COOC + FINAIS) ====================
+function computeTheoryBonus(arr, obj) {
+  const { freq, pmiScore, markovNextScore, endingStrength } = MODEL_CACHE;
+  const maxFreq = Math.max(...freq.slice(1), 1);
+  const maxPmi = Math.max(...pmiScore.slice(1), 0.01);
+  const maxMk = Math.max(...markovNextScore.slice(1), 0.01);
+
+  // Coocorrencia interna entre pares do proprio jogo
+  let pairCoocSum = 0;
+  let pairCount = 0;
+  for (let i = 0; i < arr.length; i++) {
+    for (let j = i + 1; j < arr.length; j++) {
+      pairCoocSum += MODEL_CACHE.cooc[arr[i]][arr[j]];
+      pairCount++;
+    }
+  }
+  const avgPairCooc = pairCount > 0 ? pairCoocSum / pairCount : 0;
+
+  // Score teorico de Markov + Coocorrencia + Frequencia
+  let markovCoocScore = 0;
+  const endCounts = Array(10).fill(0);
+  for (const n of arr) {
+    const fNorm = freq[n] / maxFreq;
+    const pNorm = Math.max(0, (pmiScore[n] + maxPmi) / (2 * maxPmi));
+    const mNorm = markovNextScore[n] / maxMk;
+    markovCoocScore += (fNorm * 2.2 + pNorm * 3.5 + mNorm * 4.0) * endingStrength[n % 10];
+    endCounts[n % 10]++;
+  }
+  markovCoocScore = (markovCoocScore / arr.length) * 12 + avgPairCooc * 4.5;
+
+  // Agrupamento e balanceamento por finais (0..9)
+  // Em 6 dezenas sorteadas ha no maximo 6 finais distintos; em jogos de 10..25 dezenas,
+  // premiamos agrupamento coeso de finais quentes/priorizados sem concentracao excessiva num unico final.
+  const activeEndings = endCounts.filter(c => c > 0).length;
+  const targetEndings = Math.min(10, Math.max(4, Math.ceil(arr.length * 0.42)));
+  const endingSpreadDiff = Math.abs(activeEndings - targetEndings);
+
+  let selectedEndingHits = 0;
+  if (SELECTED_ENDINGS.size > 0) {
+    for (const n of arr) if (SELECTED_ENDINGS.has(n % 10)) selectedEndingHits++;
+  }
+
+  // Bonus por agrupar dezenas por final (ex.: 2 a 3 dezenas por final escolhido)
+  let groupedBonus = 0;
+  for (let d = 0; d < 10; d++) {
+    if (endCounts[d] >= 2) {
+      groupedBonus += Math.min(endCounts[d], 3) * 1.4 * endingStrength[d];
+    }
+  }
+
+  const finalScore =
+    markovCoocScore +
+    groupedBonus -
+    endingSpreadDiff * 2.2 +
+    (SELECTED_ENDINGS.size > 0 ? selectedEndingHits * 2.5 : 0);
+
+  if (obj === 'gemini') return finalScore * 1.45;
+  if (obj === 'markov_cooc_finais') return finalScore * 1.3;
+  if (obj === 'finais_6_max') return groupedBonus * 2.0 + (SELECTED_ENDINGS.size > 0 ? selectedEndingHits * 4.0 : 0) - endingSpreadDiff * 3.0;
+  return finalScore * 0.5;
+}
+
+function sampleWithGeminiTheory(pool, k, excluded) {
+  const { freq, pmiScore, markovNextScore, endingStrength, endingNums } = MODEL_CACHE;
+  const maxFreq = Math.max(...freq.slice(1), 1);
+  const maxPmi = Math.max(...pmiScore.slice(1), 0.01);
+  const maxMk = Math.max(...markovNextScore.slice(1), 0.01);
+
+  const weights = pool.map(n => {
+    const fNorm = freq[n] / maxFreq;
+    const pNorm = Math.max(0, (pmiScore[n] + maxPmi) / (2 * maxPmi));
+    const mNorm = markovNextScore[n] / maxMk;
+    const endBoost = SELECTED_ENDINGS.size > 0
+      ? (SELECTED_ENDINGS.has(n % 10) ? 2.4 : 0.55)
+      : endingStrength[n % 10];
+    const baseW = 0.25 + fNorm * 1.8 + pNorm * 2.6 + mNorm * 3.2;
+    return Math.pow(baseW * endBoost, 1.85);
+  });
+
+  // Se houver finais priorizados, garante nucleo agrupado nesses finais
+  const chosenSet = new Set();
+  if (SELECTED_ENDINGS.size > 0) {
+    const prefList = Array.from(SELECTED_ENDINGS);
+    for (const d of prefList) {
+      const candidatesD = (endingNums[d] || []).filter(n => !excluded.has(n) && !chosenSet.has(n));
+      if (candidatesD.length > 0 && chosenSet.size < k) {
+        const pick = candidatesD[Math.floor(Math.random() * candidatesD.length)];
+        chosenSet.add(pick);
+      }
+    }
+  }
+
+  if (chosenSet.size < k) {
+    const remPool = pool.filter(n => !chosenSet.has(n));
+    const remWeights = remPool.map(n => weights[pool.indexOf(n)] || 1);
+    const needed = k - chosenSet.size;
+    const picked = weightedSampleWithoutReplacement(remPool, remWeights, needed);
+    for (const n of picked) chosenSet.add(n);
+  }
+
+  return Array.from(chosenSet).sort((a, b) => a - b);
+}
+
+function generateWinningGames() {
+  if (DRAWS.length === 0) return showToast('Carregue a base de sorteios primeiro!');
+  const k = Math.max(15, Math.min(35, parseInt(document.getElementById('game-size').value, 10) || 18));
+  const qty = Math.max(1, Math.min(200, parseInt(document.getElementById('game-qty').value, 10) || 30));
+  const minWinsInput = Math.max(1, parseInt(document.getElementById('game-min-wins').value, 10) || 3);
+  const obj = document.getElementById('game-objective').value;
+
+  const exclTokens = document.getElementById('game-exclude-input').value.match(/\b\d{1,2}\b/g) || [];
+  const excluded = new Set(exclTokens.map(Number).filter(n => n >= 1 && n <= 60));
+  const pool = [];
+  for (let n = 1; n <= 60; n++) if (!excluded.has(n)) pool.push(n);
+
+  if (pool.length < k) {
+    return showToast(`Pool insuficiente (${pool.length} dezenas) para jogos de ${k} dezenas. Reduza as exclusões.`);
+  }
+
+  const hitCount = Array(61).fill(0);
+  DRAWS.forEach((d, idx) => {
+    const recencyBoost = idx < 25 ? 1.35 : 1.0;
+    for (const n of d.arr) hitCount[n] += recencyBoost;
+  });
+
+  const weights = pool.map(n => Math.pow(hitCount[n] + 1, 2.2));
+  const seen = new Set();
+  const allEvaluated = [];
+  const qualified = [];
+  const iterations = Math.max(20000, qty * 700);
+
+  for (let it = 0; it < iterations; it++) {
+    let cand;
+    if (obj === 'gemini' || obj === 'markov_cooc_finais' || obj === 'finais_6_max') {
+      if (it % 4 === 0) {
+        cand = weightedSampleWithoutReplacement(pool, weights, k);
+      } else {
+        cand = sampleWithGeminiTheory(pool, k, excluded);
+      }
+    } else if (it % 3 === 0) {
+      const seedSet = new Set();
+      const shuffled = DRAWS.slice().sort(() => Math.random() - 0.5);
+      for (let s = 0; s < Math.min(4, shuffled.length); s++) {
+        for (const n of shuffled[s].arr) {
+          if (!excluded.has(n) && seedSet.size < k) seedSet.add(n);
+        }
+      }
+      if (seedSet.size < k) {
+        const remPool = pool.filter(n => !seedSet.has(n));
+        const remW = remPool.map(n => Math.pow(hitCount[n] + 1, 2.0));
+        const extra = weightedSampleWithoutReplacement(remPool, remW, k - seedSet.size);
+        for (const n of extra) seedSet.add(n);
+      }
+      cand = Array.from(seedSet).sort((a, b) => a - b);
+    } else {
+      cand = weightedSampleWithoutReplacement(pool, weights, k);
+    }
+
+    if (cand.length !== k) continue;
+    const key = cand.join(',');
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const ev = evalSetAgainstDraws(cand);
+    const subPremiacao = ev.quina + ev.quadra;
+    ev.subPremiacao = subPremiacao;
+    const theoryBonus = computeTheoryBonus(cand, obj);
+
+    if (obj === 'gemini') {
+      ev.score = ev.sena * 140 + subPremiacao * 18 + theoryBonus;
+    } else if (obj === 'sena_sub_5_4') {
+      ev.score = ev.sena * 180 + subPremiacao * 22 + theoryBonus * 0.6;
+    } else if (obj === 'markov_cooc_finais') {
+      ev.score = ev.sena * 110 + subPremiacao * 14 + theoryBonus;
+    } else if (obj === 'finais_6_max') {
+      ev.score = theoryBonus * 3.5 + ev.sena * 100 + subPremiacao * 12;
+    } else if (obj === 'consistency') {
+      ev.score = ev.sena * 90 + subPremiacao * 15 + ev.terno * 0.4 + theoryBonus * 0.3;
+    } else {
+      ev.score = ev.sena * 130 + subPremiacao * 16 + theoryBonus * 0.5;
+    }
+
+    allEvaluated.push(ev);
+    if (ev.prizes >= minWinsInput) {
+      qualified.push(ev);
+    }
+  }
+
+  // Se em jogos curtos (ex: 10-13 dezenas) o limiar de premios for alto, faz fallback ordenado pelo melhor score teorico/historico
+  const sourcePool = qualified.length > 0 ? qualified : allEvaluated;
+  sourcePool.sort((a, b) => b.score - a.score || b.prizes - a.prizes || b.sena - a.sena || b.quina - a.quina);
+
+  const selected = [];
+  const diversityLimit = Math.max(1, k - Math.max(2, Math.floor(k * 0.2)));
+  for (const c of sourcePool) {
+    if (selected.every(s => {
+      let inter = 0;
+      const setS = new Set(s.arr);
+      for (const n of c.arr) if (setS.has(n)) inter++;
+      return inter <= diversityLimit;
+    })) {
+      selected.push(c);
+      if (selected.length === qty) break;
+    }
+  }
+  if (selected.length < qty) {
+    const usedKeys = new Set(selected.map(s => s.arr.join(',')));
+    for (const c of sourcePool) {
+      const key = c.arr.join(',');
+      if (!usedKeys.has(key)) {
+        selected.push(c);
+        usedKeys.add(key);
+        if (selected.length === qty) break;
+      }
+    }
+  }
+
+  GENERATED_GAMES = selected;
+  renderGamesTable();
+  if (GENERATED_GAMES.some(g => g.sena > 0) && FIREWORKS_ENABLED) {
+    launchFireworks(3);
+  }
+}
+
+function renderGamesTable() {
+  const tbody = document.getElementById('games-tbody');
+  if (GENERATED_GAMES.length === 0) {
+    document.getElementById('gs-total-games').textContent = '0';
+    document.getElementById('gs-total-prizes').textContent = '0';
+    document.getElementById('gs-ratio-game').textContent = '0.00';
+    document.getElementById('gs-sena-quina').textContent = '0 / 0';
+    document.getElementById('gs-quadras').textContent = '0';
+    document.getElementById('gs-hit-rate').textContent = '0.00%';
+    tbody.innerHTML = `<tr><td colspan="9" class="py-10 text-center text-amber-400">Nenhum jogo gerado com os parâmetros atuais. Ajuste o mínimo de prêmios ou reduza exclusões.</td></tr>`;
+    return;
+  }
+
+  const totGames = GENERATED_GAMES.length;
+  const totSena = GENERATED_GAMES.reduce((s, g) => s + g.sena, 0);
+  const totQuina = GENERATED_GAMES.reduce((s, g) => s + g.quina, 0);
+  const totQuadra = GENERATED_GAMES.reduce((s, g) => s + g.quadra, 0);
+  const totPrizes = totSena + totQuina + totQuadra;
+  const avgPrizesPerGame = totPrizes / totGames;
+  const avgHitRate = GENERATED_GAMES.reduce((s, g) => s + g.ratio, 0) / totGames;
+
+  document.getElementById('gs-total-games').textContent = totGames;
+  document.getElementById('gs-total-prizes').textContent = totPrizes;
+  document.getElementById('gs-ratio-game').textContent = `${avgPrizesPerGame.toFixed(2)}x`;
+  const totSubPremiacao = totQuina + totQuadra;
+  document.getElementById('gs-sena-quina').textContent = `${totSena}`;
+  document.getElementById('gs-quadras').textContent = `${totSubPremiacao}`;
+  document.getElementById('gs-hit-rate').textContent = `${avgHitRate.toFixed(2)}%`;
+
+  tbody.innerHTML = GENERATED_GAMES.map((g, idx) => {
+    const mirrorLen = 60 - g.arr.length;
+    const endLabel = g.uniqueEndings.join(',');
+    const sub54 = g.quina + g.quadra;
+    return `<tr class="hover:bg-slate-800/40 transition">
+      <td class="py-2.5 px-4 font-mono text-slate-400">${pad2(idx + 1)}</td>
+      <td class="py-2.5 px-3 font-mono text-slate-100 leading-relaxed">
+        <span class="inline-block px-1.5 py-0.5 mr-1.5 rounded bg-slate-800 text-emerald-400 text-[11px] font-bold">${g.arr.length}d</span>${fmtArr(g.arr)}
+      </td>
+      <td class="py-2.5 px-2 text-center font-mono text-[11px] text-amber-300" title="Finais presentes: ${endLabel}">${g.uniqueEndings.length}f [${endLabel}]</td>
+      <td class="py-2.5 px-2 text-center font-extrabold ${g.sena > 0 ? 'text-purple-400' : 'text-slate-600'}">${g.sena}</td>
+      <td class="py-2.5 px-2 text-center font-extrabold ${sub54 > 0 ? 'text-emerald-400' : 'text-slate-600'}" title="Subpremiação (5+4): ${sub54}">${sub54}</td>
+      <td class="py-2.5 px-2 text-center font-mono text-[11px] text-cyan-300">${g.quina}/${g.quadra}</td>
+      <td class="py-2.5 px-3 text-center">
+        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${g.prizes}x</span>
+      </td>
+      <td class="py-2.5 px-3 text-center font-mono text-amber-300">${g.ratio.toFixed(2)}%</td>
+      <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+        <button type="button" onclick="openDetailModal('game', ${idx})" class="px-2.5 py-1 rounded bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-500/40 font-semibold" title="Ver concursos premiados e detalhes">
+          <i class="fa-solid fa-circle-info"></i> Detalhes
+        </button>
+        <button type="button" onclick="copyText('${fmtArr(g.arr)}', 'Jogo copiado!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="Copiar jogo">
+          <i class="fa-regular fa-copy"></i>
+        </button>
+        <button type="button" onclick="copyText('${fmtArr(getMirror60(g.arr))}', 'Espelho (${mirrorLen}d) copiado!')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700" title="Copiar espelho (01-60 exceto jogo)">
+          <i class="fa-solid fa-clone"></i>
+        </button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function copyAllGames() {
+  if (!GENERATED_GAMES.length) return showToast('Nenhum jogo gerado ainda.');
+  copyText(GENERATED_GAMES.map(g => fmtArr(g.arr)).join('\n'), `${GENERATED_GAMES.length} jogos copiados!`);
+}
+
+function sendGamesToChecker() {
+  if (!GENERATED_GAMES.length) return showToast('Gere os jogos primeiro.');
+  document.getElementById('checkerInput').value = GENERATED_GAMES.map(g => fmtArr(g.arr)).join('\n');
+  switchTab('tab-apurador');
+  runIntegratedChecker();
+}
+
+// ==================== 4. APURADOR INTEGRADO ====================
+function loadSampleToChecker() {
+  if (GENERATED_GAMES.length > 0) {
+    document.getElementById('checkerInput').value = GENERATED_GAMES.slice(0, 10).map(g => fmtArr(g.arr)).join('\n');
+  } else {
+    document.getElementById('checkerInput').value = `03 05 06 10 14 16 17 20 22 25 27 29 30 35 37 38 40 43\n02 04 07 11 12 13 18 21 23 24 28 31 33 36 41 48 53 58`;
+  }
+  runIntegratedChecker();
+}
+
+let CHECKER_SORT = { col: 'origIdx', dir: 'asc' };
+
+function clearChecker() {
+  document.getElementById('checkerInput').value = '';
+  CHECKER_RESULTS = [];
+  CHECKER_SORT = { col: 'origIdx', dir: 'asc' };
+  document.getElementById('checker-tbody').innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500">Insira seus jogos à esquerda e clique em <b>Conferir Agora</b>.</td></tr>`;
+  ['ck-draws-count', 'ck-lines', 'ck-sena', 'ck-sub', 'ck-min', 'ck-max'].forEach(id => document.getElementById(id).textContent = '0');
+  document.getElementById('ck-ratio').textContent = '0.00%';
+  document.getElementById('ck-avg').textContent = '0.00';
+}
+
+function sortCheckerBy(col) {
+  if (!CHECKER_RESULTS.length) return;
+  if (CHECKER_SORT.col === col) {
+    CHECKER_SORT.dir = CHECKER_SORT.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    CHECKER_SORT.col = col;
+    CHECKER_SORT.dir = (col === 'origIdx' || col === 'game') ? 'asc' : 'desc';
+  }
+  const factor = CHECKER_SORT.dir === 'asc' ? 1 : -1;
+  CHECKER_RESULTS.sort((a, b) => {
+    if (col === 'origIdx') return (a.origIdx - b.origIdx) * factor;
+    if (col === 'len') return (a.arr.length - b.arr.length) * factor || (a.origIdx - b.origIdx);
+    if (col === 'game') return fmtArr(a.arr).localeCompare(fmtArr(b.arr)) * factor;
+    if (col === 'sena') return (a.sena - b.sena) * factor || (a.sub - b.sub) * factor;
+    if (col === 'sub') return (a.sub - b.sub) * factor || (a.sena - b.sena) * factor;
+    if (col === 'ratio') return (a.ratio - b.ratio) * factor || (a.prizes - b.prizes) * factor;
+    return 0;
+  });
+  updateCheckerSortIcons();
+  renderCheckerTable();
+}
+
+function updateCheckerSortIcons() {
+  const cols = ['origIdx', 'len', 'game', 'sena', 'sub', 'ratio'];
+  cols.forEach(c => {
+    const el = document.getElementById('sort-icon-' + c);
+    if (!el) return;
+    if (CHECKER_SORT.col === c) {
+      el.textContent = CHECKER_SORT.dir === 'asc' ? '▲' : '▼';
+      el.className = 'text-[10px] text-emerald-400';
+    } else {
+      el.textContent = '⇅';
+      el.className = 'text-[10px] text-slate-600';
+    }
+  });
+}
+
+function renderCheckerTable() {
+  const tbody = document.getElementById('checker-tbody');
+  if (!CHECKER_RESULTS.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500">Insira seus jogos à esquerda e clique em <b>Conferir Agora</b>.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = CHECKER_RESULTS.map((item, idx) => `
+    <tr class="hover:bg-slate-800/40 transition">
+      <td class="py-2 px-3 font-mono text-slate-400">${pad2(item.origIdx + 1)}</td>
+      <td class="py-2 px-3 font-bold text-slate-300">${item.arr.length}d</td>
+      <td class="py-2 px-3 font-mono text-slate-200">${fmtArr(item.arr)}</td>
+      <td class="py-2 px-2 text-center font-extrabold ${item.sena > 0 ? 'text-purple-400' : 'text-slate-600'}">${item.sena}</td>
+      <td class="py-2 px-2 text-center font-extrabold ${item.sub > 0 ? 'text-emerald-400' : 'text-slate-600'}" title="Quinas (5): ${item.quina} | Quadras (4): ${item.quadra}">${item.sub}</td>
+      <td class="py-2 px-3 text-center font-mono text-amber-300">${item.ratio.toFixed(2)}%</td>
+      <td class="py-2 px-3 text-right whitespace-nowrap space-x-1">
+        <button type="button" onclick="openDetailModal('checker', ${idx})" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700" title="Ver detalhes">
+          <i class="fa-solid fa-eye"></i>
+        </button>
+        <button type="button" onclick="copyText('${fmtArr(getMirror60(item.arr))}', 'Espelho copiado!')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700" title="Copiar espelho (01-60 exceto linha)">
+          <i class="fa-solid fa-clone"></i>
+        </button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function runIntegratedChecker() {
+  const raw = document.getElementById('checkerInput').value;
+  const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (!lines.length) return showToast('Cole pelo menos 1 linha para conferir.');
+
+  const mode = document.getElementById('checker-mode').value;
+  const targetId = parseInt(document.getElementById('checker-draw-select').value, 10);
+  const targetDraws = mode === 'single_draw' ? DRAWS.filter(d => d.id === targetId) : DRAWS;
+
+  const parsed = [];
+  for (const line of lines) {
+    const tokens = line.match(/\b\d{1,2}\b/g) || [];
+    const set = new Set();
+    for (const tk of tokens) {
+      const v = parseInt(tk, 10);
+      if (v >= 1 && v <= 60) set.add(v);
+    }
+    if (set.size > 0) {
+      const arr = Array.from(set).sort((a, b) => a - b);
+      let sena = 0, quina = 0, quadra = 0, terno = 0, two = 0, one = 0, zero = 0;
+      const hitDraws = [];
+      const zeroDraws = [];
+      for (const d of targetDraws) {
+        let c = 0;
+        for (let i = 0; i < arr.length; i++) if (d.nums.has(arr[i])) c++;
+        if (c === 6) { sena++; hitDraws.push({ id: d.id, date: d.date, hits: 6, drawn: d.arr }); }
+        else if (c === 5) { quina++; hitDraws.push({ id: d.id, date: d.date, hits: 5, drawn: d.arr }); }
+        else if (c === 4) { quadra++; hitDraws.push({ id: d.id, date: d.date, hits: 4, drawn: d.arr }); }
+        else if (c === 3) terno++;
+        else if (c === 2) two++;
+        else if (c === 1) one++;
+        else { zero++; zeroDraws.push({ id: d.id, date: d.date, hits: 0, drawn: d.arr }); }
+      }
+      const sub = quina + quadra;
+      const prizes = sena + sub;
+      const ratio = targetDraws.length ? (prizes / targetDraws.length) * 100 : 0;
+      parsed.push({ origIdx: parsed.length, arr, sena, quina, quadra, sub, terno, two, one, zero, prizes, ratio, hitDraws, zeroDraws });
+    }
+  }
+
+  CHECKER_RESULTS = parsed;
+  CHECKER_SORT = { col: 'origIdx', dir: 'asc' };
+
+  const numDraws = targetDraws.length;
+  const numPalpites = parsed.length;
+  const totSena = parsed.reduce((s, x) => s + x.sena, 0);
+  const totSub = parsed.reduce((s, x) => s + x.sub, 0);
+  const totPrizes = totSena + totSub;
+  const totZero = parsed.reduce((s, x) => s + x.zero, 0);
+
+  const avgRatio = numPalpites ? parsed.reduce((s, x) => s + x.ratio, 0) / numPalpites : 0;
+  const prizeCounts = parsed.map(x => x.prizes);
+  const minPrizes = numPalpites ? Math.min(...prizeCounts) : 0;
+  const maxPrizes = numPalpites ? Math.max(...prizeCounts) : 0;
+  const avgPrizes = numPalpites ? (totPrizes / numPalpites) : 0;
+
+  document.getElementById('ck-draws-count').textContent = numDraws;
+  document.getElementById('ck-lines').textContent = numPalpites;
+  document.getElementById('ck-sena').textContent = totSena;
+  document.getElementById('ck-sub').textContent = totSub;
+  document.getElementById('ck-ratio').textContent = `${avgRatio.toFixed(2)}%`;
+
+  document.getElementById('ck-min').textContent = minPrizes;
+  document.getElementById('ck-max').textContent = maxPrizes;
+  document.getElementById('ck-avg').textContent = avgPrizes.toFixed(2);
+
+  updateCheckerSortIcons();
+  renderCheckerTable();
+
+  if ((totSena > 0 || totZero > 0) && FIREWORKS_ENABLED) {
+    launchFireworks(totSena > 0 ? 3 : 2);
+  }
+}
+
+function copyCheckerMirrors() {
+  if (!CHECKER_RESULTS.length) return showToast('Confira os jogos primeiro.');
+  copyText(CHECKER_RESULTS.map(x => fmtArr(getMirror60(x.arr))).join('\n'), `${CHECKER_RESULTS.length} espelhos copiados!`);
+}
+
+// ==================== MODAL DETALHES ====================
+function openDetailModal(source, idx) {
+  const item = source === 'game' ? GENERATED_GAMES[idx] : source === 'fail' ? GENERATED_FAILURES[idx] : CHECKER_RESULTS[idx];
+  if (!item) return;
+  const mirror = getMirror60(item.arr);
+  const gameSet = new Set(item.arr);
+  const endings = getUniqueEndings(item.arr);
+
+  document.getElementById('modal-title').textContent = `Detalhes #${pad2(idx + 1)} — ${item.arr.length} Dezenas (Espelho: ${mirror.length} Dezenas)`;
+  document.getElementById('modal-subtitle').textContent = `Sena: ${item.sena} | Quina: ${item.quina} | Quadra: ${item.quadra} | Terno: ${item.terno} | 0 Acertos: ${item.zero} | Finais (${endings.length}): [${endings.join(',')}]`;
+
+  document.getElementById('modal-copy-game').onclick = () => copyText(fmtArr(item.arr), 'Dezenas copiadas!');
+  document.getElementById('modal-copy-mirror').onclick = () => copyText(fmtArr(mirror), `Espelho (${mirror.length}d) copiado!`);
+
+  // Agrupamento por dígito final (0..9)
+  const groupedByEnd = Array.from({ length: 10 }, () => []);
+  for (const n of item.arr) groupedByEnd[n % 10].push(n);
+
+  let bodyHtml = `
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] uppercase font-bold text-emerald-400 mb-2">Dezenas Selecionadas (${item.arr.length})</div>
+        <div class="flex flex-wrap gap-1.5">${item.arr.map(n => `<span class="ball bg-emerald-600/25 border border-emerald-500/50 text-emerald-200">${pad2(n)}</span>`).join('')}</div>
+      </div>
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+        <div class="text-[11px] uppercase font-bold text-cyan-400 mb-2">Espelho Complementar 01–60 (${mirror.length})</div>
+        <div class="flex flex-wrap gap-1.5">${mirror.map(n => `<span class="ball bg-cyan-600/20 border border-cyan-500/40 text-cyan-200">${pad2(n)}</span>`).join('')}</div>
+      </div>
+    </div>
+    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5">
+      <div class="text-[11px] uppercase font-bold text-amber-300 mb-2">Agrupamento por Dígito Final (0–9)</div>
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        ${groupedByEnd.map((list, d) => `<div class="bg-slate-900 border border-slate-800 rounded-lg p-2">
+          <div class="text-[11px] font-bold text-slate-300">Final ${d} <span class="text-cyan-400">(${list.length})</span></div>
+          <div class="text-[11px] font-mono text-emerald-300 mt-0.5">${list.length ? fmtArr(list) : '—'}</div>
+        </div>`).join('')}
+      </div>
+    </div>
+  `;
+
+  if (item.hitDraws.length > 0) {
+    bodyHtml += `
+      <div>
+        <h4 class="text-xs font-bold uppercase text-emerald-400 mb-2"><i class="fa-solid fa-trophy mr-1"></i> Concursos Premiados (4, 5 ou 6 Acertos — Total: ${item.hitDraws.length})</h4>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+          ${item.hitDraws.map(hd => {
+            const badge = hd.hits === 6 ? 'bg-purple-500/25 text-purple-300 border-purple-500/40' : hd.hits === 5 ? 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40' : 'bg-cyan-500/25 text-cyan-300 border-cyan-500/40';
+            const balls = hd.drawn.map(n => `<span class="px-1.5 py-0.5 rounded font-mono text-[11px] ${gameSet.has(n) ? 'bg-emerald-500 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-400'}">${pad2(n)}</span>`).join(' ');
+            return `<div class="bg-slate-950 border border-slate-800 rounded-lg p-2.5 flex items-center justify-between gap-2">
+              <div>
+                <span class="font-bold text-white">Conc. ${hd.id}</span>
+                <span class="text-slate-500 ml-1">${hd.date}</span>
+                <div class="mt-1 flex gap-1">${balls}</div>
+              </div>
+              <span class="px-2 py-1 rounded border text-[11px] font-extrabold ${badge}">${hd.hits} pts</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+  }
+
+  if (item.zeroDraws.length > 0) {
+    bodyHtml += `
+      <div>
+        <h4 class="text-xs font-bold uppercase text-rose-400 mb-2"><i class="fa-solid fa-ban mr-1"></i> Concursos com 0 Acertos / Falha 100% (Total: ${item.zeroDraws.length} — Espelho Cravou 6 Pontos!)</h4>
+        <div class="flex flex-wrap gap-1.5">
+          ${item.zeroDraws.map(zd => `<span class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 font-mono text-[11px]">${zd.id} (${zd.date})</span>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  document.getElementById('modal-body').innerHTML = bodyHtml;
+  document.getElementById('detailModal').classList.remove('hidden');
+}
+
+function closeModal() {
+  document.getElementById('detailModal').classList.add('hidden');
+}
+
+// ==================== FIREWORKS ENGINE ====================
+function toggleFireworks() {
+  FIREWORKS_ENABLED = !FIREWORKS_ENABLED;
+  document.getElementById('fw-state').textContent = FIREWORKS_ENABLED ? 'ON' : 'OFF';
+}
+
+const canvas = document.getElementById('fireworksCanvas');
+const ctx = canvas.getContext('2d');
+let particles = [];
+let animId = null;
+
+function resizeCanvas() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+function launchFireworks(bursts = 3) {
+  const colors = ['#10b981', '#34d399', '#38bdf8', '#a855f7', '#fbbf24', '#f43f5e'];
+  for (let b = 0; b < bursts; b++) {
+    setTimeout(() => {
+      const cx = canvas.width * (0.2 + Math.random() * 0.6);
+      const cy = canvas.height * (0.18 + Math.random() * 0.42);
+      const color = colors[Math.floor(Math.random() * colors.length)];
+      for (let i = 0; i < 65; i++) {
+        const angle = (Math.PI * 2 * i) / 65 + (Math.random() - 0.5) * 0.15;
+        const speed = 2 + Math.random() * 5.5;
+        particles.push({
+          x: cx, y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          alpha: 1,
+          decay: 0.014 + Math.random() * 0.015,
+          color
+        });
+      }
+      if (!animId) animateFireworks();
+    }, b * 260);
+  }
+}
+
+function animateFireworks() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.06;
+    p.alpha -= p.decay;
+    if (p.alpha <= 0) {
+      particles.splice(i, 1);
+    } else {
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  if (particles.length > 0) {
+    animId = requestAnimationFrame(animateFireworks);
+  } else {
+    animId = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+// INIT
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('rawDrawsInput').value = DEFAULT_DRAWS_RAW;
+  parseAndSaveDraws();
+  generateWinningGames();
+});
+</script>
+</body>
+</html>
